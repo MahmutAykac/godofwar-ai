@@ -40,9 +40,10 @@ class Orb extends Node3D:
 		if p != null and not p.is_dead() and t > 0.45:
 			var to := p.global_position + Vector3.UP * 1.0 - global_position
 			var d := to.length()
-			if d < 8.0:
+			var rad := Game.inst.orb_radius
+			if d < rad:
 				attracted = true
-				vel = vel.lerp(to / maxf(d, 0.01) * (7.0 + (8.0 - d) * 3.0), 1.0 - exp(-6.0 * dt))
+				vel = vel.lerp(to / maxf(d, 0.01) * (7.0 + (rad - d) * 3.0), 1.0 - exp(-6.0 * dt))
 			if d < 0.8:
 				_collect(p)
 				return

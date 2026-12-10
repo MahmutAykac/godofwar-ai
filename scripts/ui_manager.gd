@@ -415,6 +415,7 @@ func _build_menus() -> void:
 	_button(devb, "Ana Menü", func(): Game.inst.show_main_menu())
 
 	_build_skills()
+	_build_shop()
 	_build_settings()
 
 
@@ -458,7 +459,105 @@ func _build_skills() -> void:
 		btn.pressed.connect(func(): _buy_skill(key))
 		row.add_child(btn)
 		_skill_rows[key] = {"name": name_l, "btn": btn, "max": int(sk[2]), "title": str(sk[1])}
+	_button(vb, "Hermes'in Tüccarı (Mağaza)", func(): show_shop())
 	_button(vb, "Kapat", func(): Game.inst.resume())
+
+
+# --- Mağaza (Hermes'in Tüccarı) ----------------------------------------------------------
+var shop_root: Control
+var _shop_souls: Label
+var _shop_rows: Dictionary = {}
+
+
+func _build_shop() -> void:
+	var s := _menu_screen("HERMES'İN TÜCCARI", "Ruh kürelerinle alışveriş yap", Color(0, 0, 0, 0.6))
+	shop_root = s["screen"]
+	var vb: VBoxContainer = s["box"]
+	_shop_souls = _label(vb, "", 26, GOLD)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(860, 430)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 10)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	var last_kind := ""
+	var headers := {"potion": "— İKSİRLER —", "charm": "— TILSIMLAR —", "relic": "— KALINTILAR —", "cosmetic": "— GÖRÜNÜM —"}
+	for it in Shop.ITEMS:
+		var kind: String = it["kind"]
+		if kind != last_kind:
+			last_kind = kind
+			_label(list, str(headers[kind]), 20, Color(0.85, 0.35, 0.15))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 16)
+		list.add_child(row)
+		var info := VBoxContainer.new()
+		info.custom_minimum_size = Vector2(560, 0)
+		row.add_child(info)
+		var nm := _label(info, "", 22, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
+		var desc := _label(info, str(it["desc"]), 15, Color(0.85, 0.8, 0.7), HORIZONTAL_ALIGNMENT_LEFT)
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.custom_minimum_size = Vector2(560, 0)
+		if kind == "cosmetic":
+			var sw := ColorRect.new()
+			sw.color = it["color"]
+			sw.custom_minimum_size = Vector2(28, 28)
+			row.add_child(sw)
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(230, 48)
+		var id: String = it["id"]
+		btn.pressed.connect(func(): _shop_action(id))
+		row.add_child(btn)
+		_shop_rows[id] = {"name": nm, "btn": btn}
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 16)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(hb)
+	var back := _button(hb, "Yeteneklere Dön", func(): show_skills())
+	back.custom_minimum_size = Vector2(260, 52)
+	var close := _button(hb, "Kapat", func(): Game.inst.resume())
+	close.custom_minimum_size = Vector2(260, 52)
+
+
+func show_shop() -> void:
+	_refresh_shop()
+	_show_only(shop_root)
+
+
+func _refresh_shop() -> void:
+	_shop_souls.text = "◆ %d ruh küresi" % Game.inst.souls
+	for it in Shop.ITEMS:
+		var id: String = it["id"]
+		var r: Dictionary = _shop_rows[id]
+		var btn: Button = r["btn"]
+		var title: String = it["name"]
+		var price: int = it["price"]
+		match str(it["kind"]):
+			"potion":
+				title += "   (%d / %d)" % [Shop.potions(id), int(it["max"])]
+			"relic":
+				title += "   (%d / 3)" % int(SaveManager.data.get(id, 0))
+		(r["name"] as Label).text = title
+		if str(it["kind"]) == "cosmetic" and Shop.owns(id):
+			var on := Shop.equipped(str(it["slot"])) == id
+			btn.text = "Kuşanıldı" if on else "Kuşan"
+			btn.disabled = on
+			continue
+		var why := Shop.block_reason(id)
+		btn.text = "Satın Al (%d ◆)" % price if why == "" or why == "Yetersiz ruh" else why
+		btn.disabled = why != ""
+
+
+func _shop_action(id: String) -> void:
+	var it := Shop.item(id)
+	if str(it["kind"]) == "cosmetic" and Shop.owns(id):
+		Shop.equip(id)
+		Audio.play("ui", -4.0)
+	elif Shop.buy(id):
+		Audio.play("chest", -4.0)
+		toast("%s satın alındı!" % it["name"], 2.0)
+	_refresh_shop()
 
 
 func show_skills() -> void:
@@ -565,7 +664,7 @@ func show_settings(back: Callable) -> void:
 
 
 func _show_only(c: Control) -> void:
-	for s in [menu_root, diff_root, pause_root, death_root, skills_root, settings_root]:
+	for s in [menu_root, diff_root, pause_root, death_root, skills_root, settings_root, shop_root]:
 		s.visible = s == c
 	if c != null:
 		var b := _first_button(c)
@@ -789,6 +888,7 @@ func _process(_delta: float) -> void:
 			wt += "   [V]"
 		if p.weapon == "spear" and p.spear_thrown:
 			wt += "  (mızrak dönüyor...)"
+		wt += "      Ambrosia ×%d [H]   Öfke İksiri ×%d [G]" % [Shop.potions("heal"), Shop.potions("rage")]
 		weapon_label.text = wt
 	souls_label.text = "◆ %d" % g.souls
 

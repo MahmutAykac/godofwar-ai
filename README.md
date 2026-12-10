@@ -18,6 +18,8 @@ Godot 4.6 ile `project.godot` dosyasını açıp F5'e basın.
 | E | Blok / zamanında basılırsa Mükemmel Savuşturma |
 | E + Sağ tık | Alev Girdabı (zincir, Zincir Sanatı 2. seviye) / Kalkan Hücumu (mızrak) |
 | V / D-pad yukarı | Silah değiştir: Kor Zincirleri ↔ Sparta Mızrağı ve Kalkanı (Bölüm I sonrası) |
+| H / D-pad aşağı | Ambrosia iç (can) |
+| G / D-pad sol | Öfke İksiri iç |
 | R | Öfke Modu |
 | F | Etkileşim / İnfaz |
 | Tab / Orta tık | Kilitlenme |
@@ -31,6 +33,7 @@ Gamepad (Xbox/PS) desteklenir.
 - [x] 3. Aşama: Bölüm 2 (Yeraltı Nehri + Ölüler Kraliçesi), Bölüm 3 (Olimpos Kapısı + Savaş Tanrısı), Okçu, Harpiya, Minotor, Gölge Ruhu, Bronz Muhafız, final ve jenerik
 - [x] 4. Aşama: sunaklarda yetenek ağacı (4 dal, 4. kombo, Alev Girdabı), ayarlar (ses, müzik, fare, ters kamera, grafik kalitesi), cila
 - [x] 5. Aşama: Sparta Mızrağı ve Kalkanı (ikinci silah) + Windows kurulum dosyası (setup.exe)
+- [x] 6. Aşama: Mağaza — Hermes'in Tüccarı (iksirler, tılsımlar, kalıntılar, pelerin ve alev renkleri)
 
 ## Testler
 Ekransız duman testleri (ayrı bir test kayıt dosyası kullanır, gerçek kaydı değiştirmez):

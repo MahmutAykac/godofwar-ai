@@ -5,7 +5,7 @@ extends Node
 ## basışlar kaybolmaz ve kombolar akıcı hissettirir.
 
 const BUFFERED := ["jump", "attack_light", "attack_heavy", "slam", "roll", "rage",
-	"interact", "lock_on", "pause", "confirm", "block", "switch_weapon"]
+	"interact", "lock_on", "pause", "confirm", "block", "switch_weapon", "use_heal", "use_rage"]
 const BUFFER_MS := 230
 
 var sensitivity := 0.0024
@@ -40,6 +40,8 @@ func _setup_actions() -> void:
 	_add("lock_on", [_key(KEY_TAB), _mouse(MOUSE_BUTTON_MIDDLE), _joy(JOY_BUTTON_RIGHT_STICK)])
 	_add("pause", [_key(KEY_ESCAPE), _joy(JOY_BUTTON_START)])
 	_add("switch_weapon", [_key(KEY_V), _joy(JOY_BUTTON_DPAD_UP)])
+	_add("use_heal", [_key(KEY_H), _joy(JOY_BUTTON_DPAD_DOWN)])
+	_add("use_rage", [_key(KEY_G), _joy(JOY_BUTTON_DPAD_LEFT)])
 	_add("confirm", [_key(KEY_ENTER), _key(KEY_KP_ENTER), _joy(JOY_BUTTON_A)])
 
 

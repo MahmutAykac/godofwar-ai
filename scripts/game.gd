@@ -57,6 +57,7 @@ var fx: ParticleSystem
 var combat: CombatSystem
 var level: LevelManager
 var updater: Updater
+var orb_radius := 8.0
 
 var difficulty := 1
 var souls := 0
@@ -112,6 +113,8 @@ func _ready() -> void:
 		add_child(load("res://tests/smoke4.gd").new())
 	if "--smoke5" in OS.get_cmdline_user_args():
 		add_child(load("res://tests/smoke5.gd").new())
+	if "--smoke6" in OS.get_cmdline_user_args():
+		add_child(load("res://tests/smoke6.gd").new())
 
 
 # ======================================================================
@@ -450,7 +453,7 @@ func spear_unlocked() -> bool:
 
 
 func spawn_orbs(pos: Vector3, soul_amount: int, health_n: int, rage_n: int) -> void:
-	var total := int(soul_amount * combo_mult())
+	var total := int(soul_amount * combo_mult() * (1.25 if Shop.owns("ares_seal") else 1.0))
 	while total > 0:
 		var v := mini(total, 25)
 		total -= v

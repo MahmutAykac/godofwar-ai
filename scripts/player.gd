@@ -137,6 +137,10 @@ var joints: Dictionary = {}
 var poses: Dictionary = {}
 var blades: Dictionary = {}
 var hands: Dictionary = {}
+# --- Mağaza ---
+var speed_mult := 1.0
+var cape_material: StandardMaterial3D
+var flame_color := Color(1.0, 0.42, 0.08)
 # --- Sparta Mızrağı ve Kalkanı (ikinci silah) ---
 var weapon := "chains"
 var spear_node: Node3D
@@ -174,6 +178,7 @@ func _ready() -> void:
 	hp = max_hp
 	_build_model()
 	_build_poses()
+	apply_shop()
 	model.rotation.y = facing
 
 
@@ -190,7 +195,10 @@ func _build_model() -> void:
 	var leather := Builder.mat(Color(0.28, 0.16, 0.08), 0.9)
 	var dark := Builder.mat(Color(0.12, 0.1, 0.09), 0.9)
 	var red_paint := Builder.mat(Color(0.62, 0.03, 0.02), 0.7)
-	var cape_mat := Builder.mat(Color(0.52, 0.03, 0.03), 0.85)
+	var cape_mat := StandardMaterial3D.new()
+	cape_mat.albedo_color = Color(0.52, 0.03, 0.03)
+	cape_mat.roughness = 0.85
+	cape_material = cape_mat
 	var eye := Builder.emissive(Color(1.0, 0.55, 0.15), 4.0)
 
 	model = Node3D.new()
@@ -368,7 +376,8 @@ func _make_blade(hand: Node3D, bronze: Material, leather: Material) -> Dictionar
 	Builder.cyl(chain, 0.02, 0.02, 1.0, Builder.emissive(Color(1.0, 0.3, 0.05), 1.5, Color(0.25, 0.2, 0.18)),
 		Vector3(0, 0, -0.5), Vector3(PI / 2.0, 0, 0), 6, false)
 	chain.visible = false
-	return {"root": root, "chain": chain, "tip": tip, "base": base, "light": light, "flame": flame, "ext": 0.0}
+	return {"root": root, "chain": chain, "tip": tip, "base": base, "light": light, "flame": flame, "ext": 0.0,
+		"blade_mat": blade_mat, "flame_mat": flame.material_override}
 
 
 func _set_chain(side: String, ext: float) -> void:
@@ -591,7 +600,7 @@ func _update_locomotion(dt: float) -> void:
 	var amount := minf(1.0, dir.length())
 	var run := InputManager.held("sprint") and not input_locked
 	var locked := Game.inst.cam.lock_target != null
-	var spd := (RUN_SPEED if run else WALK_SPEED) * amount
+	var spd := (RUN_SPEED if run else WALK_SPEED) * amount * speed_mult
 	if locked and not run:
 		spd *= 0.85
 	var target := (dir.normalized() * spd) if amount > 0.05 else Vector3.ZERO
@@ -657,6 +666,10 @@ func _start_heavy() -> void:
 
 ## Her durumda kullanılabilen eylemler: öfke, etkileşim, kilitlenme, silah değiştirme
 func _common_actions() -> void:
+	if InputManager.consume("use_heal"):
+		use_potion("heal")
+	if InputManager.consume("use_rage"):
+		use_potion("rage")
 	if InputManager.consume("switch_weapon"):
 		switch_weapon()
 	if InputManager.consume("rage"):
@@ -714,6 +727,47 @@ func _aim_assist() -> void:
 ##  Zincir Sanatı   : her seviye ağır saldırı menzili +0.7 m; 2. seviyede Alev Girdabı (E + Sağ Tık)
 ##  Savaşçı Bedeni  : her seviye +15 maksimum can ve daha dayanıklı blok
 ##  Tanrı Öfkesi    : her seviye Öfke Modu +1.5 sn ve %15 daha hızlı öfke dolumu
+## Mağaza etkileri: tılsımlar (hız) ve görünüm (pelerin / alev rengi)
+func apply_shop() -> void:
+	speed_mult = 1.12 if Shop.owns("sandals") else 1.0
+	Game.inst.orb_radius = 16.0 if Shop.owns("magnet") else 8.0
+	if cape_material != null:
+		cape_material.albedo_color = Shop.equipped_color("cape")
+	flame_color = Shop.equipped_color("flame")
+	for side in blades:
+		var b: Dictionary = blades[side]
+		var bm: StandardMaterial3D = b["blade_mat"]
+		bm.emission = flame_color
+		bm.albedo_color = flame_color.lerp(Color(0.85, 0.8, 0.75), 0.5)
+		var fm: StandardMaterial3D = b["flame_mat"]
+		fm.albedo_color = Color(flame_color.r, flame_color.g * 0.85, flame_color.b, 0.4)
+		if trails.has(side):
+			(trails[side] as SwordTrail).color = flame_color
+
+
+## İksir kullan (H: Ambrosia, G: Öfke İksiri)
+func use_potion(id: String) -> void:
+	if state == S.DEAD:
+		return
+	if id == "heal" and hp >= max_hp:
+		Game.inst.ui.toast("Canın zaten dolu.", 1.2)
+		return
+	if id == "rage" and (rage_active or rage >= max_rage):
+		Game.inst.ui.toast("Öfken zaten dolu.", 1.2)
+		return
+	if not Shop.use_potion(id):
+		Game.inst.ui.toast("%s kalmadı — sunaktaki mağazadan al." % Shop.item(id)["name"], 2.0)
+		return
+	var c := Color(0.6, 3.0, 0.7)
+	if id == "heal":
+		heal(max_hp * 0.5)
+	else:
+		rage = max_rage
+		c = Color(3.0, 0.4, 0.1)
+	Audio.play("pickup", -2.0, 0.8)
+	Game.inst.fx.burst(global_position + Vector3.UP * 1.2, 24, c, 3.0, 0.7, 0.07, -1.5)
+
+
 func apply_skills() -> void:
 	var sw := SaveManager.skill("sword")
 	var ch := SaveManager.skill("chain")
@@ -1353,7 +1407,7 @@ func _update_blades(_dt: float) -> void:
 		fl.scale = Vector3(0.14 * f, 0.11 * f, 0.85 * (0.9 + 0.1 * f))
 		var li: OmniLight3D = b["light"]
 		li.light_energy = (0.75 + _rng.randf() * 0.25) * (1.7 if rage_active else 1.0)
-		li.light_color = Color(1.0, 0.25, 0.1) if rage_active else Color(1.0, 0.5, 0.2)
+		li.light_color = Color(1.0, 0.25, 0.1) if rage_active else flame_color.lerp(Color(1, 1, 1), 0.2)
 
 
 func _update_trails() -> void:
