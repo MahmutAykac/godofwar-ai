@@ -17,6 +17,12 @@ $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
 if (-not (Test-Path $iscc)) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
 
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Sürüm x.y.z biçiminde olmalı (ör. 1.2.0)" }
+# Aynı sürüm daha önce yayınlandıysa baştan dur (var olan yayının üzerine yazma)
+$ErrorActionPreference = "Continue"
+gh release view "v$Version" *> $null
+$exists = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = "Stop"
+if ($exists) { throw "v$Version zaten yayınlanmış. Daha büyük bir sürüm numarası kullan." }
 
 # 1) Sürüm numaraları
 $u = Get-Content scripts\updater.gd -Raw -Encoding UTF8
@@ -39,5 +45,7 @@ if ($LASTEXITCODE -ne 0) { throw "Inno Setup derlemesi başarısız" }
 git add -A
 git commit -m "Sürüm $Version"
 git push
+if ($LASTEXITCODE -ne 0) { throw "git push başarısız" }
 gh release create "v$Version" "build\Kulden-Dogan-Setup.exe" --title "Külden Doğan v$Version" --notes "Külden Doğan: Arkon'un Öfkesi v$Version. Kurulu oyunlar bu sürüme otomatik güncellenir."
+if ($LASTEXITCODE -ne 0) { throw "GitHub Release oluşturulamadı" }
 Write-Host "Yayınlandı: v$Version"

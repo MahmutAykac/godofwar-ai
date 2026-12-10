@@ -6,7 +6,7 @@ extends Node
 ## oyun ana menüdeyken sessizce kurulur ve oyun yeniden açılır. Oyun sırasında indirme
 ## biterse kurulum, oyuncu ana menüye döndüğünde yapılır (ilerleme kaybolmaz).
 
-const VERSION := "1.2.0"
+const VERSION := "1.3.0"
 const REPO := "MahmutAykac/godofwar-ai"
 const API_URL := "https://api.github.com/repos/" + REPO + "/releases/latest"
 
