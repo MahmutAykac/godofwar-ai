@@ -1,0 +1,34 @@
+; Engine configuration file.
+; Külden Doğan: Arkon'un Öfkesi — Godot 4 projesi
+
+config_version=5
+
+[application]
+
+config/name="Külden Doğan: Arkon'un Öfkesi"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.6", "Forward Plus")
+
+[autoload]
+
+InputManager="*res://scripts/input_manager.gd"
+Audio="*res://scripts/audio_manager.gd"
+SaveManager="*res://scripts/save_manager.gd"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[physics]
+
+common/physics_ticks_per_second=60
+common/physics_interpolation=true
+
+[rendering]
+
+anti_aliasing/quality/screen_space_aa=1
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
