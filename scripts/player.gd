@@ -40,6 +40,26 @@ const ATTACKS := {
 	"whirl": {"dur": 1.1, "active": [0.2, 0.9], "dmg": 9.0, "range": 4.0, "arc": 360.0, "kb": 5.0,
 		"stun": 7.0, "hitstop": 0.04, "lunge": 0.0, "next": "", "pose": "chain_sweep", "hand": "b",
 		"heavy": true, "spin": 3.0, "multi": 0.18, "chain_both": 2.6},
+	# --- Sparta Mızrağı ve Kalkanı: uzun menzilli dar dürtüşler, fırlatma, kalkan darbeleri ---
+	"s_light1": {"dur": 0.38, "active": [0.11, 0.2], "dmg": 11.0, "range": 3.6, "arc": 50.0, "kb": 3.0,
+		"stun": 9.0, "hitstop": 0.05, "lunge": 4.0, "next": "s_light2", "pose": "thrust", "hand": "r"},
+	"s_light2": {"dur": 0.38, "active": [0.11, 0.2], "dmg": 12.0, "range": 3.6, "arc": 50.0, "kb": 3.5,
+		"stun": 9.0, "hitstop": 0.05, "lunge": 4.0, "next": "s_light3", "pose": "thrust", "hand": "r"},
+	"s_light3": {"dur": 0.62, "active": [0.22, 0.34], "dmg": 18.0, "range": 3.6, "arc": 200.0, "kb": 9.0,
+		"stun": 15.0, "hitstop": 0.075, "lunge": 3.0, "next": "", "pose": "spear_sweep", "hand": "r", "heavy": true},
+	"s_heavy": {"dur": 0.7, "active": [0.32, 0.36], "dmg": 0.0, "range": 0.0, "arc": 0.0, "kb": 0.0,
+		"stun": 0.0, "hitstop": 0.0, "lunge": 0.5, "next": "", "pose": "throw", "hand": "r", "throw": true},
+	"s_launcher": {"dur": 0.55, "active": [0.16, 0.28], "dmg": 12.0, "range": 2.6, "arc": 110.0, "kb": 1.0,
+		"stun": 14.0, "hitstop": 0.07, "lunge": 2.0, "next": "", "pose": "shield_up", "hand": "r",
+		"heavy": true, "launch": 11.5, "self_launch": 11.0},
+	"s_air1": {"dur": 0.36, "active": [0.1, 0.2], "dmg": 10.0, "range": 3.4, "arc": 70.0, "kb": 1.0,
+		"stun": 8.0, "hitstop": 0.05, "lunge": 1.5, "next": "s_air2", "pose": "thrust", "hand": "r",
+		"air": true, "float": 4.2},
+	"s_air2": {"dur": 0.5, "active": [0.16, 0.28], "dmg": 15.0, "range": 3.4, "arc": 160.0, "kb": 6.0,
+		"stun": 12.0, "hitstop": 0.07, "lunge": 1.5, "next": "", "pose": "spear_sweep", "hand": "r",
+		"air": true, "launch": -9.0},
+	"s_bash": {"dur": 0.7, "active": [0.12, 0.4], "dmg": 14.0, "range": 2.4, "arc": 120.0, "kb": 13.0,
+		"stun": 28.0, "hitstop": 0.09, "lunge": 9.0, "next": "", "pose": "shield_bash", "hand": "r", "heavy": true},
 	"heavy": {"dur": 0.92, "active": [0.36, 0.56], "dmg": 22.0, "range": 6.8, "arc": 170.0, "kb": 10.0,
 		"stun": 20.0, "hitstop": 0.1, "lunge": 1.0, "next": "", "pose": "chain_sweep", "hand": "r",
 		"heavy": true, "chain": 5.8},
@@ -116,6 +136,17 @@ var body: Node3D
 var joints: Dictionary = {}
 var poses: Dictionary = {}
 var blades: Dictionary = {}
+var hands: Dictionary = {}
+# --- Sparta Mızrağı ve Kalkanı (ikinci silah) ---
+var weapon := "chains"
+var spear_node: Node3D
+var spear_tip: Node3D
+var spear_base: Node3D
+var spear_mat: StandardMaterial3D
+var shield_node: Node3D
+var spear_thrown := false
+var spear_return_t := 0.0
+var _switch_t := 0.0
 var trails: Dictionary = {}
 var cape: Array[Node3D] = []
 var cape_ang: Array[float] = []
@@ -209,6 +240,7 @@ func _build_model() -> void:
 		Builder.cyl(la, 0.1, 0.095, 0.2, bronze, Vector3(0, -0.17, 0))
 		Builder.torus(la, 0.08, 0.11, Builder.mat(Color(0.3, 0.28, 0.26), 0.5, 0.9), Vector3(0, -0.06, 0), Vector3.ZERO, true)
 		var hand := Builder.pivot(la, Vector3(0, -0.32, 0))
+		hands[side] = hand
 		Builder.box(hand, Vector3(0.11, 0.11, 0.11), skin_plain)
 		joints["ua_" + side] = ua
 		joints["la_" + side] = la
@@ -229,6 +261,8 @@ func _build_model() -> void:
 		joints["ul_" + side] = ul
 		joints["ll_" + side] = ll
 
+	_build_spear(torso, bronze, leather)
+
 	# Kızıl pelerin: sırttan sarkan 4 segment (basit yay-sönüm fiziği ile sallanır)
 	var attach := Builder.pivot(torso, Vector3(0, 0.66, 0.18))
 	var parent: Node3D = attach
@@ -239,6 +273,77 @@ func _build_model() -> void:
 		cape_ang.append(0.1)
 		cape_vel.append(0.0)
 		parent = seg
+
+
+## Sparta Mızrağı (sağ el) ve Kalkanı (gövdenin önünde, sol kolla tutulur)
+func _build_spear(torso: Node3D, bronze: Material, leather: Material) -> void:
+	spear_node = Builder.pivot(hands["r"], Vector3(0, -0.02, 0))
+	Builder.cyl(spear_node, 0.03, 0.035, 2.5, Builder.mat(Color(0.35, 0.22, 0.12), 0.8), Vector3(0, 0, -0.45), Vector3(PI / 2.0, 0, 0), 6)
+	Builder.cyl(spear_node, 0.045, 0.045, 0.25, leather, Vector3.ZERO, Vector3(PI / 2.0, 0, 0), 6)
+	spear_mat = Builder.emissive(Color(1.0, 0.55, 0.15), 1.2, Color(0.85, 0.6, 0.25))
+	spear_mat.metallic = 0.9
+	Builder.cone(spear_node, 0.08, 0.5, spear_mat, Vector3(0, 0, -1.95), Vector3(-PI / 2.0, 0, 0), 6)
+	Builder.cone(spear_node, 0.045, 0.2, bronze, Vector3(0, 0, 0.85), Vector3(PI / 2.0, 0, 0), 6)
+	spear_tip = Builder.pivot(spear_node, Vector3(0, 0, -2.2))
+	spear_base = Builder.pivot(spear_node, Vector3(0, 0, -1.2))
+	shield_node = Builder.pivot(torso, Vector3(-0.28, 0.42, -0.32))
+	var gold := Builder.mat(Color(0.85, 0.6, 0.22), 0.3, 0.95)
+	Builder.cyl(shield_node, 0.44, 0.44, 0.06, gold, Vector3.ZERO, Vector3(PI / 2.0, 0, 0), 18)
+	Builder.torus(shield_node, 0.4, 0.47, bronze, Vector3.ZERO, Vector3(PI / 2.0, 0, 0), true)
+	var red := Builder.mat(Color(0.6, 0.04, 0.03), 0.6)
+	Builder.box(shield_node, Vector3(0.06, 0.5, 0.02), red, Vector3(-0.1, -0.02, -0.04), Vector3(0, 0, -0.35))
+	Builder.box(shield_node, Vector3(0.06, 0.5, 0.02), red, Vector3(0.1, -0.02, -0.04), Vector3(0, 0, 0.35))
+	spear_node.visible = false
+	shield_node.visible = false
+
+
+## Silah değiştir (V / D-pad yukarı). Mızrak 1. Bölüm bitince açılır.
+func switch_weapon() -> void:
+	if not Game.inst.spear_unlocked():
+		Game.inst.ui.toast("Sparta Mızrağı henüz kazanılmadı (Bölüm I'i bitir).", 2.5)
+		return
+	set_weapon("spear" if weapon == "chains" else "chains")
+	SaveManager.data["weapon"] = weapon
+	Audio.play("chain" if weapon == "chains" else "clang", -4.0, 1.2)
+	Game.inst.fx.sparks(global_position + Vector3.UP * 1.2, 16, Color(3.0, 1.6, 0.4), 4.0)
+	Game.inst.ui.toast("Silah: " + weapon_name(), 1.5)
+
+
+func set_weapon(w: String) -> void:
+	weapon = w
+	var sp := weapon == "spear"
+	for side in blades:
+		var b: Dictionary = blades[side]
+		(b["root"] as Node3D).visible = not sp
+	_set_chain("r", 0.0)
+	_set_chain("l", 0.0)
+	spear_node.visible = sp and not spear_thrown
+	shield_node.visible = sp
+
+
+func weapon_name() -> String:
+	return "Sparta Mızrağı ve Kalkanı" if weapon == "spear" else "Kor Zincirleri"
+
+
+## Seçili silaha göre saldırı adını çevir
+func _wa(aname: String) -> String:
+	if weapon != "spear":
+		return aname
+	var m := {"light1": "s_light1", "air1": "s_air1", "heavy": "s_heavy", "launcher": "s_launcher", "whirl": "s_bash"}
+	return m.get(aname, aname)
+
+
+func _throw_spear() -> void:
+	spear_thrown = true
+	spear_node.visible = false
+	spear_return_t = 1.1
+	var ps := Effects.PlayerSpear.new()
+	ps.owner_player = self
+	ps.dir = fwd()
+	ps.dmg = 26.0 * get_damage_mult()
+	Game.inst.level.root.add_child(ps)
+	ps.global_position = global_position + Vector3.UP * 1.5 + fwd() * 0.6
+	Audio.play("whoosh_big", -2.0, 1.4)
 
 
 func _make_blade(hand: Node3D, bronze: Material, leather: Material) -> Dictionary:
@@ -348,6 +453,29 @@ func _build_poses() -> void:
 		"strike": _P(_merge(stance, {"torso": Vector3(0.25, 0.2, 0), "ua_r": Vector3(2.9, 0, 0.15),
 			"la_r": Vector3(0.1, 0, 0), "ua_l": Vector3(0.3, 0, -0.6)})),
 	}
+	# Mızrak pozları (mızrak elin -Z yönünde: kol açısı ~0 iken ileri bakar)
+	var shield_arm := {"ua_l": Vector3(0.9, 0, 0.25), "la_l": Vector3(1.1, 0, 0)}
+	poses["thrust"] = {
+		"windup": _P(_merge(_merge(stance, shield_arm), {"torso": Vector3(0, 0.35, 0), "ua_r": Vector3(-0.5, 0, 0.2), "la_r": Vector3(0.3, 0, 0)})),
+		"strike": _P(_merge(_merge(lunge, shield_arm), {"torso": Vector3(-0.15, -0.35, 0), "ua_r": Vector3(0.45, 0, 0.05), "la_r": Vector3(0.0, 0, 0)})),
+	}
+	poses["spear_sweep"] = {
+		"windup": _P(_merge(_merge(stance, shield_arm), {"torso": Vector3(0, -0.9, 0), "ua_r": Vector3(0.3, 0, 1.3), "la_r": Vector3(0.2, 0, 0)})),
+		"strike": _P(_merge(_merge(stance, shield_arm), {"torso": Vector3(-0.1, 1.0, 0), "ua_r": Vector3(0.4, 0, -0.2), "la_r": Vector3(0.0, 0, 0)})),
+	}
+	poses["throw"] = {
+		"windup": _P(_merge(_merge(stance, shield_arm), {"torso": Vector3(0.25, 0.5, 0), "ua_r": Vector3(2.8, 0, 0.3), "la_r": Vector3(0.4, 0, 0)})),
+		"strike": _P(_merge(_merge(lunge, shield_arm), {"torso": Vector3(-0.25, -0.4, 0), "ua_r": Vector3(1.2, 0, 0.1), "la_r": Vector3(0.0, 0, 0)})),
+	}
+	poses["shield_up"] = {
+		"windup": _P(_merge(crouch, {"torso": Vector3(-0.35, 0, 0), "ua_l": Vector3(0.5, 0, 0.2), "la_l": Vector3(1.2, 0, 0)})),
+		"strike": _P(_merge(stance, {"torso": Vector3(0.3, 0, 0), "ua_l": Vector3(2.2, 0, 0.2), "la_l": Vector3(0.3, 0, 0)})),
+	}
+	poses["shield_bash"] = {
+		"windup": _P(_merge(stance, {"torso": Vector3(0, 0.6, 0), "ua_l": Vector3(0.9, 0, 0.3), "la_l": Vector3(1.2, 0, 0)})),
+		"strike": _P(_merge(lunge, {"torso": Vector3(-0.3, -0.4, 0), "ua_l": Vector3(1.4, 0, 0.3), "la_l": Vector3(0.6, 0, 0)})),
+	}
+
 	poses["block"] = _P({"torso": Vector3(-0.15, 0, 0), "ua_l": Vector3(1.35, 0, 0.35), "la_l": Vector3(1.35, 0, 0),
 		"ua_r": Vector3(1.35, 0, -0.35), "la_r": Vector3(1.35, 0, 0), "ul_l": Vector3(0.35, 0, -0.1),
 		"ll_l": Vector3(-0.4, 0, 0), "ul_r": Vector3(-0.2, 0, 0.1), "ll_r": Vector3(-0.35, 0, 0)})
@@ -400,6 +528,7 @@ func _physics_process(delta: float) -> void:
 	_update_blades(dt)
 	_update_trails()
 	_update_rage(dt)
+	_update_spear(dt)
 	if state != S.DEAD and state != S.EXECUTE:
 		_scan_interact()
 
@@ -498,13 +627,13 @@ func _update_locomotion(dt: float) -> void:
 		return
 	if InputManager.consume("attack_light"):
 		if on_floor:
-			_start_attack("light1")
+			_start_attack(_wa("light1"))
 		elif air_attacks < 3:
-			_start_attack("air1")
+			_start_attack(_wa("air1"))
 		return
 	if InputManager.consume("attack_heavy"):
 		if on_floor:
-			_start_attack("heavy")
+			_start_heavy()
 		else:
 			_start_slam()
 		return
@@ -518,8 +647,18 @@ func _update_locomotion(dt: float) -> void:
 	_common_actions()
 
 
-## Her durumda kullanılabilen eylemler: öfke, etkileşim, kilitlenme
+## Ağır saldırı: zincir savuruşu ya da mızrak fırlatma (mızrak elde değilse kalkan darbesi)
+func _start_heavy() -> void:
+	if weapon == "spear" and spear_thrown:
+		_start_attack("s_bash")
+	else:
+		_start_attack(_wa("heavy"))
+
+
+## Her durumda kullanılabilen eylemler: öfke, etkileşim, kilitlenme, silah değiştirme
 func _common_actions() -> void:
+	if InputManager.consume("switch_weapon"):
+		switch_weapon()
 	if InputManager.consume("rage"):
 		try_rage()
 	if InputManager.consume("interact"):
@@ -650,7 +789,10 @@ func _update_attack(dt: float) -> void:
 		Audio.play("swing_heavy" if chain_len > 0.0 or attack_name == "launcher" else "swing", -3.0)
 		if chain_len > 0.0:
 			Audio.play("chain", -6.0)
-	if attack_t >= a0 and attack_t <= a1:
+	if attack.has("throw"):
+		if attack_t >= a0 and not spear_thrown:
+			_throw_spear()
+	elif attack_t >= a0 and attack_t <= a1:
 		Game.inst.combat.player_attack_tick(self, attack, hit_set)
 
 	# Kombo tamponu
@@ -661,8 +803,8 @@ func _update_attack(dt: float) -> void:
 		if nxt != "" and InputManager.consume("attack_light"):
 			queued = nxt
 		elif InputManager.consume("attack_heavy"):
-			if attack_name == "light1" or attack_name == "light2":
-				queued = "launcher"
+			if attack_name in ["light1", "light2", "s_light1", "s_light2"]:
+				queued = _wa("launcher")
 			elif is_air:
 				queued = "!slam"
 		elif is_air and InputManager.consume("slam"):
@@ -782,6 +924,11 @@ func _update_block(dt: float) -> void:
 	if roll_cd <= 0.0 and InputManager.consume("roll"):
 		_start_roll(_cam_dir())
 		return
+	# Kalkan Hücumu (mızrak): blok tutarken ağır saldırı
+	if weapon == "spear" and InputManager.consume("attack_heavy"):
+		_start_attack("s_bash")
+		Audio.play("clang", -4.0, 0.8)
+		return
 	# Alev Girdabı: blok tutarken ağır saldırı (Zincir Sanatı 2. seviye)
 	if has_whirl() and InputManager.consume("attack_heavy"):
 		_start_attack("whirl")
@@ -821,10 +968,11 @@ func take_damage(amount: float, from: Vector3, knock: float = 4.0, attacker: Nod
 	var front := fwd().dot(dir) > 0.15
 	var g := Game.inst
 	if state == S.BLOCK and front and not unblockable:
-		if parryable and InputManager.ms_since_press("block") <= PARRY_WINDOW_MS:
+		var pw := PARRY_WINDOW_MS + (100 if weapon == "spear" else 0)
+		if parryable and InputManager.ms_since_press("block") <= pw:
 			_on_parry(attacker)
 			return "parry"
-		hp -= amount * 0.2 / block_mult
+		hp -= amount * (0.1 if weapon == "spear" else 0.2) / block_mult
 		velocity -= dir * knock * 0.6
 		Audio.play("clang", -2.0)
 		g.fx.sparks(global_position + Vector3.UP * 1.3 + fwd() * 0.5, 12, Color(3.0, 1.8, 0.6))
@@ -1098,6 +1246,9 @@ func _animate(dt: float) -> void:
 		target = poses["tuck"]
 		follow = 22.0
 
+	# Mızrak elindeyken sol kol kalkanı tutar
+	if weapon == "spear" and (state == S.MOVE or state == S.AIR or state == S.HURT):
+		target = _merge(target, {"ua_l": Vector3(0.9, 0, 0.25), "la_l": Vector3(1.1, 0, 0)})
 	var k2 := 1.0 - exp(-follow * dt)
 	for key in joints:
 		var n: Node3D = joints[key]
@@ -1223,6 +1374,24 @@ func _update_trails() -> void:
 		act_l = true
 	for side in ["r", "l"]:
 		var on := act_r if side == "r" else act_l
-		if on:
-			var b: Dictionary = blades[side]
-			(trails[side] as SwordTrail).add_point((b["base"] as Node3D).global_position, (b["tip"] as Node3D).global_position)
+		if not on:
+			continue
+		if weapon == "spear":
+			if side == "r" and spear_node.visible:
+				(trails["r"] as SwordTrail).add_point(spear_base.global_position, spear_tip.global_position)
+			continue
+		var b: Dictionary = blades[side]
+		(trails[side] as SwordTrail).add_point((b["base"] as Node3D).global_position, (b["tip"] as Node3D).global_position)
+
+
+## Fırlatılan mızrak geri döner; öfke modunda mızrak ucu daha parlak
+func _update_spear(dt: float) -> void:
+	if spear_thrown:
+		spear_return_t -= dt
+		if spear_return_t <= 0.0:
+			spear_thrown = false
+			spear_node.visible = weapon == "spear"
+			if weapon == "spear":
+				Game.inst.fx.sparks(spear_tip.global_position, 10, Color(3.0, 1.8, 0.5), 3.0)
+				Audio.play("clang", -10.0, 1.6)
+	spear_mat.emission_energy_multiplier = (4.0 if rage_active else 1.2) + sin(time * 8.0) * 0.3

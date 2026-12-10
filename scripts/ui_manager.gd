@@ -58,6 +58,7 @@ var hp_chip: ColorRect
 var rage_fill: ColorRect
 var rage_frame: Panel
 var rage_label: Label
+var weapon_label: Label
 var souls_label: Label
 var combo_label: Label
 var combo_sub: Label
@@ -293,6 +294,8 @@ func _build_hud() -> void:
 	_label(hud, "CAN", 15, Color(0.9, 0.95, 0.85), HORIZONTAL_ALIGNMENT_LEFT).position = Vector2(38, 27)
 	rage_frame = _frame(hud, Vector2(28, 58), Vector2(296, 18))
 	rage_fill = _rect(hud, Color(0.85, 0.1, 0.04), Vector2(31, 61), Vector2(290, 12))
+	weapon_label = _label(hud, "", 17, Color(0.95, 0.85, 0.65), HORIZONTAL_ALIGNMENT_LEFT)
+	weapon_label.position = Vector2(32, 80)
 	rage_label = _label(hud, "", 18, Color(1.0, 0.35, 0.2), HORIZONTAL_ALIGNMENT_LEFT)
 	rage_label.position = Vector2(334, 53)
 
@@ -780,6 +783,12 @@ func _process(_delta: float) -> void:
 		rage_fill.color = Color(0.85, 0.1, 0.04).lerp(Color(1.0, 0.5, 0.2), pulse if full else 0.0)
 		rage_frame.modulate = Color(1.0 + pulse * 0.6, 1.0, 1.0) if full else Color.WHITE
 		rage_label.text = "R - ÖFKE!" if full else ("ÖFKE MODU" if p.rage_active else "")
+		var wt := "⚔ " + p.weapon_name()
+		if g.spear_unlocked():
+			wt += "   [V]"
+		if p.weapon == "spear" and p.spear_thrown:
+			wt += "  (mızrak dönüyor...)"
+		weapon_label.text = wt
 	souls_label.text = "◆ %d" % g.souls
 
 	# Kombo

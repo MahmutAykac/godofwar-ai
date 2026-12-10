@@ -314,3 +314,50 @@ class LightningStrike extends Node3D:
 		g.ui.flash_white(0.15)
 		g.cam.add_trauma(0.25)
 		g.combat.enemy_aoe(source, global_position, radius, damage, 8.0, 3.0, true)
+
+
+## Oyuncunun fırlattığı Sparta Mızrağı: düz uçar, yolundaki düşmanları deler, sonra kaybolur
+## (mızrak kısa süre sonra oyuncunun eline döner).
+class PlayerSpear extends Node3D:
+	var owner_player: Node = null
+	var dir := Vector3.FORWARD
+	var speed := 34.0
+	var dmg := 26.0
+	var life := 0.75
+	var _hit: Dictionary = {}
+
+	func _ready() -> void:
+		var m := Builder.emissive(Color(1.0, 0.55, 0.15), 3.0, Color(0.9, 0.6, 0.25))
+		Builder.cyl(self, 0.035, 0.035, 2.4, Builder.mat(Color(0.35, 0.22, 0.12)), Vector3.ZERO, Vector3(PI / 2.0, 0, 0), 6, false)
+		Builder.cone(self, 0.09, 0.5, m, Vector3(0, 0, -1.4), Vector3(-PI / 2.0, 0, 0), 6)
+		look_at(global_position + dir, Vector3.UP)
+
+	func _physics_process(dt: float) -> void:
+		life -= dt
+		var from := global_position
+		global_position += dir * speed * dt
+		Game.inst.fx.emit(global_position, Vector3.ZERO, 0.2, 0.08, Color(3.0, 1.4, 0.3), 0.0, 1.0)
+		var space := get_world_3d().direct_space_state
+		var q := PhysicsRayQueryParameters3D.create(from, global_position + dir * 1.4, 1)
+		if not space.intersect_ray(q).is_empty():
+			Game.inst.fx.sparks(global_position, 14, Color(3.0, 1.6, 0.4), 6.0)
+			Audio.play("clang", -6.0, 1.3)
+			queue_free()
+			return
+		var p := owner_player as Player
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if e.dead or _hit.has(e):
+				continue
+			var ep: Vector3 = e.global_position
+			var to := Vector3(ep.x - global_position.x, 0, ep.z - global_position.z)
+			if to.length() > float(e.radius) + 0.9:
+				continue
+			if global_position.y < ep.y - 0.5 or global_position.y > ep.y + float(e.height) + 0.5:
+				continue
+			_hit[e] = true
+			var info := {"dmg": dmg, "kb": 6.0, "kb_dir": dir, "stun": 18.0, "heavy": true, "from": global_position - dir * 2.0}
+			var res: String = e.take_hit(info)
+			if p != null and is_instance_valid(p):
+				Game.inst.combat._on_player_hit(p, e, res, info, 0.06)
+		if life <= 0.0:
+			queue_free()

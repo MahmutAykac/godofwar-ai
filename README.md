@@ -16,7 +16,8 @@ Godot 4.6 ile `project.godot` dosyasını açıp F5'e basın.
 | Ctrl (havada) | Yere çakılma |
 | Q | Yuvarlanma |
 | E | Blok / zamanında basılırsa Mükemmel Savuşturma |
-| E + Sağ tık | Alev Girdabı (Zincir Sanatı 2. seviye) |
+| E + Sağ tık | Alev Girdabı (zincir, Zincir Sanatı 2. seviye) / Kalkan Hücumu (mızrak) |
+| V / D-pad yukarı | Silah değiştir: Kor Zincirleri ↔ Sparta Mızrağı ve Kalkanı (Bölüm I sonrası) |
 | R | Öfke Modu |
 | F | Etkileşim / İnfaz |
 | Tab / Orta tık | Kilitlenme |
@@ -29,6 +30,7 @@ Gamepad (Xbox/PS) desteklenir.
 - [x] 2. Aşama: Bölüm 1 (Yanık Tapınak) + Dev Kiklop
 - [x] 3. Aşama: Bölüm 2 (Yeraltı Nehri + Ölüler Kraliçesi), Bölüm 3 (Olimpos Kapısı + Savaş Tanrısı), Okçu, Harpiya, Minotor, Gölge Ruhu, Bronz Muhafız, final ve jenerik
 - [x] 4. Aşama: sunaklarda yetenek ağacı (4 dal, 4. kombo, Alev Girdabı), ayarlar (ses, müzik, fare, ters kamera, grafik kalitesi), cila
+- [x] 5. Aşama: Sparta Mızrağı ve Kalkanı (ikinci silah) + Windows kurulum dosyası (setup.exe)
 
 ## Testler
 Ekransız duman testleri (ayrı bir test kayıt dosyası kullanır, gerçek kaydı değiştirmez):
@@ -38,3 +40,12 @@ Godot --headless --path . -- --smoke    # 1-2. Aşama
 Godot --headless --path . -- --smoke3   # 3. Aşama
 Godot --headless --path . -- --smoke4   # 4. Aşama
 ```
+
+## Windows kurulum dosyası (setup.exe) oluşturma
+Gerekenler: Godot 4.6.2 + Windows export şablonları, Inno Setup 6.
+
+```
+Godot --headless --path . --export-release "Windows Desktop" build/KuldenDogan.exe
+ISCC.exe installer/setup.iss
+```
+Çıktı: `build/Kulden-Dogan-Setup.exe` (yönetici izni gerektirmez; Başlat menüsü ve isteğe bağlı masaüstü kısayolu, kaldırıcı dahil).

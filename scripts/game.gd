@@ -41,7 +41,8 @@ const FINAL_END := [
 	"Yüzündeki son külleri avucuna aldı ve rüzgâra savurdu. Ailesinin külleri, nihayet özgürdü.",
 	"Sparta'nın en büyük savaşçısı artık kimsenin kulu değildi. Ne insanların... ne de tanrıların.",
 ]
-const CREDITS := "KÜLDEN DOĞAN\nARKON'UN ÖFKESİ\n\n\n— SON —\n\n\n\nOyun Tasarımı ve Kod\nGodot Engine 4 + GDScript\n\nModeller\nTamamı primitive şekillerden kodla\n\nDokular\nProsedürel olarak üretildi\n\nSesler ve Müzik\nKodla sentezlendi\n\n\nBölümler\nYanık Tapınak · Yeraltı Nehri · Olimpos Kapısı\n\nBoss'lar\nDev Kiklop · Ölüler Kraliçesi · Savaş Tanrısı\n\n\n\nOynadığın için teşekkürler.\n\nKüller rüzgârla dağılır,\nama öfke hatırlanır."
+const SPEAR_TEXT := "Kiklop'un hazinesinden Arkon'a eski bir Sparta mızrağı ve kalkanı kaldı.\n\nYENİ SİLAH: Sparta Mızrağı ve Kalkanı\n(V tuşu ile Kor Zincirleri arasında geçiş yap)"
+const CREDITS :="KÜLDEN DOĞAN\nARKON'UN ÖFKESİ\n\n\n— SON —\n\n\n\nOyun Tasarımı ve Kod\nGodot Engine 4 + GDScript\n\nModeller\nTamamı primitive şekillerden kodla\n\nDokular\nProsedürel olarak üretildi\n\nSesler ve Müzik\nKodla sentezlendi\n\n\nBölümler\nYanık Tapınak · Yeraltı Nehri · Olimpos Kapısı\n\nBoss'lar\nDev Kiklop · Ölüler Kraliçesi · Savaş Tanrısı\n\n\n\nOynadığın için teşekkürler.\n\nKüller rüzgârla dağılır,\nama öfke hatırlanır."
 
 static var inst: Game
 
@@ -106,6 +107,8 @@ func _ready() -> void:
 		add_child(load("res://tests/smoke3.gd").new())
 	if "--smoke4" in OS.get_cmdline_user_args():
 		add_child(load("res://tests/smoke4.gd").new())
+	if "--smoke5" in OS.get_cmdline_user_args():
+		add_child(load("res://tests/smoke5.gd").new())
 
 
 # ======================================================================
@@ -176,6 +179,8 @@ func start_level(id: String, checkpoint: int) -> void:
 	level.root.add_child(player)
 	player.reset_physics_interpolation()
 	cam.attach(player)
+	if spear_unlocked() and str(SaveManager.data.get("weapon", "chains")) == "spear":
+		player.set_weapon("spear")
 	combo = 0
 	ui.set_combo(0, 1.0)
 	ui.set_hud_visible(true)
@@ -430,6 +435,13 @@ func add_souls(n: int) -> void:
 	souls += n
 
 
+## Sparta Mızrağı ve Kalkanı: Bölüm I bitince (Kiklop'u yenince) açılır; test arenasında hep açık
+func spear_unlocked() -> bool:
+	if current_level == "test":
+		return true
+	return bool(SaveManager.data.get("spear", false)) or SaveManager.data["completed"].has("1")
+
+
 func spawn_orbs(pos: Vector3, soul_amount: int, health_n: int, rage_n: int) -> void:
 	var total := int(soul_amount * combo_mult())
 	while total > 0:
@@ -572,7 +584,9 @@ func level_complete() -> void:
 		SaveManager.save_game()
 	match current_level:
 		"1":
-			play_cinematic(L1_END + L2_START, func(): start_level("2", 0))
+			SaveManager.data["spear"] = true
+			SaveManager.save_game()
+			play_cinematic(L1_END + [SPEAR_TEXT] + L2_START, func(): start_level("2", 0))
 		"2":
 			play_cinematic(L2_END + L3_START, func(): start_level("3", 0))
 		"3":
