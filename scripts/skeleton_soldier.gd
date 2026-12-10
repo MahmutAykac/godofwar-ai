@@ -6,10 +6,13 @@ extends Enemy
 ## kızıl parlar (telegraph).
 
 var shield_intact := true
+var has_shield := true
+var has_sword := true
 var shield: Node3D
 var sword_mat: StandardMaterial3D
 var eye_mat: StandardMaterial3D
 var j: Dictionary = {}
+var hands: Dictionary = {}
 var walk_phase := 0.0
 var tele_time := 0.6
 
@@ -73,11 +76,14 @@ func _build() -> void:
 		Builder.box(hand, Vector3(0.07, 0.08, 0.07), bone)
 		j["ua_" + side] = ua
 		j["la_" + side] = la
-		if side == "r":
+		hands[side] = hand
+		if side == "r" and has_sword:
 			Builder.box(hand, Vector3(0.16, 0.03, 0.04), rust, Vector3(0, 0, -0.06))
 			Builder.box(hand, Vector3(0.06, 0.015, 0.8), sword_mat, Vector3(0, 0, -0.48))
 	# Kalkan: gövdenin önünde, sol kolla tutulur
+	shield_intact = has_shield
 	shield = Builder.pivot(torso, Vector3(-0.2, 0.38, -0.3))
+	shield.visible = has_shield
 	Builder.cyl(shield, 0.34, 0.34, 0.05, Builder.mat(Color(0.5, 0.32, 0.14), 0.4, 0.8), Vector3.ZERO, Vector3(PI / 2.0, 0, 0), 14)
 	Builder.cyl(shield, 0.1, 0.12, 0.08, rust, Vector3(0, 0, -0.04), Vector3(PI / 2.0, 0, 0), 8)
 	Builder.torus(shield, 0.3, 0.36, Builder.mat(Color(0.3, 0.2, 0.1), 0.5, 0.7), Vector3.ZERO, Vector3(PI / 2.0, 0, 0), true)
@@ -171,22 +177,7 @@ func _animate(dt: float) -> void:
 	var follow := 12.0
 	match es:
 		ES.ATTACK:
-			var tele := tele_time * Game.inst.aggression_mult()
-			if st < tele:
-				t["ua_r"] = Vector3(2.7, 0, 0.25)
-				t["la_r"] = Vector3(0.6, 0, 0)
-				t["torso"] = Vector3(0.2, -0.3, 0)
-				t["ul_r"] = Vector3(-0.3, 0, 0)
-				t["ul_l"] = Vector3(0.35, 0, 0)
-				t["ll_l"] = Vector3(-0.4, 0, 0)
-			else:
-				t["ua_r"] = Vector3(0.7, 0, -0.1)
-				t["la_r"] = Vector3(0.0, 0, 0)
-				t["torso"] = Vector3(-0.4, 0.3, 0)
-				t["ul_l"] = Vector3(0.6, 0, 0)
-				t["ll_l"] = Vector3(-0.6, 0, 0)
-				t["ul_r"] = Vector3(-0.4, 0, 0)
-				follow = 30.0
+			follow = _attack_pose(t)
 		ES.HURT:
 			t["torso"] = Vector3(0.45, 0, 0.1)
 			t["head"] = Vector3(0.4, 0, 0)
@@ -217,6 +208,26 @@ func _animate(dt: float) -> void:
 	eye_mat.emission_energy_multiplier = 3.0 + telegraph * 10.0
 	eye_mat.emission = Color(1.0, 0.35, 0.05).lerp(Color(1.0, 0.05, 0.0), telegraph)
 	sword_mat.emission_energy_multiplier = telegraph * 5.0
+
+
+## Saldırı pozu (alt sınıflar değiştirebilir). Takip hızını döndürür.
+func _attack_pose(t: Dictionary) -> float:
+	var tele := tele_time * Game.inst.aggression_mult()
+	if st < tele:
+		t["ua_r"] = Vector3(2.7, 0, 0.25)
+		t["la_r"] = Vector3(0.6, 0, 0)
+		t["torso"] = Vector3(0.2, -0.3, 0)
+		t["ul_r"] = Vector3(-0.3, 0, 0)
+		t["ul_l"] = Vector3(0.35, 0, 0)
+		t["ll_l"] = Vector3(-0.4, 0, 0)
+		return 12.0
+	t["ua_r"] = Vector3(0.7, 0, -0.1)
+	t["la_r"] = Vector3(0.0, 0, 0)
+	t["torso"] = Vector3(-0.4, 0.3, 0)
+	t["ul_l"] = Vector3(0.6, 0, 0)
+	t["ll_l"] = Vector3(-0.6, 0, 0)
+	t["ul_r"] = Vector3(-0.4, 0, 0)
+	return 30.0
 
 
 func _on_death() -> void:

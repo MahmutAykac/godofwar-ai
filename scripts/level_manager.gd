@@ -25,6 +25,21 @@ var _embers: CPUParticles3D
 var _test_wait := 0.0
 var _boss_gate: LevelObjects.Gate
 
+# 3. Aşama: su seviyesi (Kraliçe arenası), sal, çöken köprü, parçalanan arena, şimşek
+var water_y := 0.0
+var water_target := 0.0
+var _water_mesh: MeshInstance3D
+var _water_dmg_t := 0.0
+var _raft: LevelProps.Raft
+var _cbridge: LevelProps.CollapseBridge
+var _bridge: LevelProps.LowerBridge
+var _wisps: Array = []
+var _tiles: Array = []
+var _tile_fall: Array = []
+var _lightning_t := 5.0
+var _wail_t := 6.0
+var _time := 0.0
+
 
 func load_level(id: String, checkpoint: int = 0) -> Dictionary:
 	_clear()
@@ -37,11 +52,23 @@ func load_level(id: String, checkpoint: int = 0) -> Dictionary:
 	title = ""
 	subtitle = ""
 	_make_materials()
+	water_y = 0.0
+	water_target = 0.0
+	_water_mesh = null
+	_raft = null
+	_cbridge = null
+	_wisps.clear()
+	_tiles.clear()
+	_lightning_t = 5.0
 	match id:
 		"menu":
 			_build_menu()
 		"1":
 			_build_level1()
+		"2":
+			_build_level2()
+		"3":
+			_build_level3()
 		_:
 			_build_test()
 	Game.inst.apply_env(env_cfg)
@@ -60,7 +87,7 @@ func _clear() -> void:
 
 
 func has_level(id: String) -> bool:
-	return id in ["1", "test"]
+	return id in ["1", "2", "3", "test"]
 
 
 func spawn_enemy(kind: String, pos: Vector3, yaw: float = 0.0) -> Enemy:
@@ -68,6 +95,20 @@ func spawn_enemy(kind: String, pos: Vector3, yaw: float = 0.0) -> Enemy:
 	match kind:
 		"cyclops":
 			e = Cyclops.new()
+		"queen":
+			e = DeadQueen.new()
+		"wargod":
+			e = WarGod.new()
+		"archer":
+			e = SkeletonArcher.new()
+		"harpy":
+			e = Harpy.new()
+		"minotaur":
+			e = Minotaur.new()
+		"shadow":
+			e = ShadowSpirit.new()
+		"guardian":
+			e = BronzeGuardian.new()
 		_:
 			e = SkeletonSoldier.new()
 	e.position = pos
@@ -88,18 +129,138 @@ func _process(_delta: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
-	# Test arenasında düşmanlar bitince yeni grup gelir
+	_time += dt
+	_update_water(dt)
+	_update_tiles(dt)
+	_update_ambience(dt)
+	# Test arenasında düşmanlar bitince yeni (karışık) grup gelir
 	if level_id != "test" or Game.inst.state != Game.GS.PLAYING:
 		return
 	if get_tree().get_nodes_in_group("enemies").is_empty():
 		_test_wait += dt
 		if _test_wait > 3.0:
 			_test_wait = 0.0
+			var kinds := ["soldier", "soldier", "archer", "harpy", "minotaur", "shadow", "guardian"]
 			for i in 3:
 				var a := rng.randf() * TAU
-				var e := spawn_enemy("soldier", Vector3(cos(a) * 9.0, 0.1, sin(a) * 9.0 - 6.0), 0.0)
+				var k: String = kinds[rng.randi() % kinds.size()]
+				var e := spawn_enemy(k, Vector3(cos(a) * 9.0, 0.1, sin(a) * 9.0 - 6.0), 0.0)
 				e.alert_now()
-			Game.inst.ui.toast("Yeni iskelet grubu!")
+			Game.inst.ui.toast("Yeni düşman grubu!")
+
+
+# --- Su (Ölüler Kraliçesi arenası 2. aşama) -------------------------------------------
+func water_level() -> float:
+	return water_y
+
+
+func set_water_target(h: float) -> void:
+	water_target = h
+	if h > 0.0:
+		Game.inst.ui.toast("Zehirli su yükseliyor — platformlara çık!", 3.5)
+		Audio.play("splash", 0.0, 0.6)
+
+
+func _update_water(dt: float) -> void:
+	if _water_mesh == null:
+		return
+	water_y = move_toward(water_y, water_target, dt * 0.25)
+	_water_mesh.position.y = arena_center.y + water_y - 0.05
+	_water_mesh.visible = water_y > 0.02
+	var p := Game.inst.player
+	if p == null or p.is_dead() or water_y < 0.1:
+		return
+	var flat := Vector2(p.global_position.x - arena_center.x, p.global_position.z - arena_center.z).length()
+	if flat < 19.0 and p.global_position.y < arena_center.y + water_y - 0.15:
+		p.hp -= 12.0 * dt * Game.inst.enemy_damage_mult()
+		_water_dmg_t -= dt
+		if _water_dmg_t <= 0.0:
+			_water_dmg_t = 0.6
+			Game.inst.ui.flash_damage()
+			Game.inst.fx.burst(p.global_position + Vector3.UP * 0.3, 6, Color(0.4, 2.5, 0.8), 2.0, 0.5, 0.08, -1.0)
+		if p.hp <= 0.0:
+			p.die()
+
+
+# --- Parçalanan arena (Savaş Tanrısı 2. aşama) ---------------------------------------------
+func break_arena() -> void:
+	for i in _tiles.size():
+		_tile_fall[i] = -rng.randf_range(0.05, 2.5)
+	Audio.play("crumble", 3.0, 0.7)
+	Game.inst.cam.add_trauma(0.6)
+	Game.inst.ui.toast("Arena gökyüzünde parçalanıyor!", 3.0)
+
+
+func _update_tiles(dt: float) -> void:
+	for i in _tiles.size():
+		var f: float = _tile_fall[i]
+		if f == 0.0:
+			continue
+		f += dt
+		_tile_fall[i] = f
+		if f <= 0.0:
+			continue
+		var t: StaticBody3D = _tiles[i]
+		if f < dt * 1.5:
+			Audio.play("crumble", -4.0, rng.randf_range(0.7, 1.1))
+			Game.inst.fx.dust(t.global_position, 14, 3.0, Color(0.9, 0.86, 0.78), 4.0)
+		t.position.y -= 14.0 * f * dt
+		t.rotation.x += dt * 0.4
+		if f > 0.2:
+			t.collision_layer = 0
+		if f > 4.0:
+			t.visible = false
+			_tile_fall[i] = 0.0
+
+
+# --- Ortam: ruh ışıkları, çığlıklar, şimşekler ---------------------------------------
+func _update_ambience(dt: float) -> void:
+	for i in _wisps.size():
+		var w: Node3D = _wisps[i]
+		var base: Vector3 = w.get_meta("base")
+		w.position = base + Vector3(sin(_time * 0.5 + i) * 2.0, sin(_time * 0.8 + i * 2.0) * 0.8, cos(_time * 0.4 + i) * 2.0)
+	if level_id == "2":
+		_wail_t -= dt
+		if _wail_t <= 0.0:
+			_wail_t = rng.randf_range(6.0, 13.0)
+			Audio.play("wail", -14.0, rng.randf_range(0.8, 1.2))
+	if level_id == "3":
+		_lightning_t -= dt
+		if _lightning_t <= 0.0:
+			_lightning_t = rng.randf_range(4.0, 9.0)
+			_ambient_lightning()
+
+
+func _ambient_lightning() -> void:
+	var p := Game.inst.player
+	var c := p.global_position if p != null else Vector3.ZERO
+	var a := rng.randf() * TAU
+	var pos := c + Vector3(cos(a) * 45.0, -10.0, sin(a) * 45.0)
+	var bolt := Builder.pivot(root, pos)
+	var m := Builder.emissive(Color(0.8, 0.85, 1.0), 10.0, Color(1, 1, 1))
+	var q := Vector3.ZERO
+	for i in 12:
+		var nxt := q + Vector3(rng.randf_range(-3, 3), 6.0, rng.randf_range(-3, 3))
+		var seg := Builder.box(bolt, Vector3(0.4, 0.4, q.distance_to(nxt)), m, (q + nxt) * 0.5, Vector3.ZERO, false)
+		seg.look_at_from_position(pos + (q + nxt) * 0.5, pos + nxt, Vector3.RIGHT)
+		q = nxt
+	Game.inst.ui.flash_white(0.12)
+	Game.inst.sun.light_energy *= 2.5
+	Audio.play("thunder", -6.0, rng.randf_range(0.7, 1.0))
+	get_tree().create_timer(0.18, true, false, true).timeout.connect(func():
+		if is_instance_valid(bolt):
+			bolt.queue_free()
+		Game.inst.sun.light_energy = float(env_cfg.get("sun_energy", 1.2)))
+
+
+## Oyuncu düşünce özel yeniden doğma noktası (sal / çöken köprü); yoksa null
+func respawn_override() -> Variant:
+	if _raft != null and is_instance_valid(_raft) and _raft.running:
+		return _raft.respawn_point()
+	if _cbridge != null and is_instance_valid(_cbridge) and _cbridge.running and not _cbridge.done:
+		_cbridge.reset()
+		return _cbridge.start_pos()
+	return null
 
 
 # ======================================================================
@@ -514,3 +675,375 @@ func _on_boss_trigger() -> void:
 	if _boss_gate != null:
 		_boss_gate.close()
 	Game.inst.boss_intro(boss)
+
+
+# ======================================================================
+#  BÖLÜM 2: YERALTI NEHRİ
+# ======================================================================
+func _cave_env() -> Dictionary:
+	return {
+		"sky_top": Color(0.01, 0.03, 0.02), "sky_horizon": Color(0.05, 0.16, 0.1), "ground": Color(0.01, 0.02, 0.01),
+		"fog": Color(0.08, 0.25, 0.14), "fog_density": 0.03, "sun_color": Color(0.45, 0.9, 0.6), "sun_energy": 0.35,
+		"sun_rot": Vector3(-70, 20, 0), "ambient": Color(0.25, 0.5, 0.35), "ambient_energy": 0.55,
+	}
+
+
+func _wisp(pos: Vector3, with_light: bool) -> void:
+	var w := Builder.pivot(root, pos)
+	w.set_meta("base", pos)
+	Builder.sphere(w, 0.18, Builder.emissive(Color(0.4, 1.0, 0.7), 6.0), Vector3.ZERO, Vector3.ONE, 8, false)
+	Builder.sphere(w, 0.45, Builder.additive(Color(0.3, 1.0, 0.6, 0.15)), Vector3.ZERO, Vector3.ONE, 8, false)
+	if with_light:
+		var li := OmniLight3D.new()
+		li.light_color = Color(0.4, 1.0, 0.65)
+		li.omni_range = 10.0
+		li.light_energy = 1.6
+		w.add_child(li)
+	_wisps.append(w)
+
+
+func _poison_water(center: Vector3, sx: float, sz: float) -> void:
+	Builder.box(root, Vector3(sx, 0.2, sz), Builder.emissive(Color(0.2, 0.9, 0.35), 1.4, Color(0.05, 0.3, 0.12)),
+		center, Vector3.ZERO, false)
+
+
+func _stalactites(center: Vector3, radius: float, n: int, top_y: float) -> void:
+	for i in n:
+		var a := rng.randf() * TAU
+		var r := rng.randf() * radius
+		var h := rng.randf_range(1.5, 4.5)
+		Builder.cyl(root, rng.randf_range(0.3, 0.8), 0.02, h, mats["rock"], center + Vector3(cos(a) * r, top_y - h * 0.5, sin(a) * r), Vector3.ZERO, 6)
+
+
+func _rock_wall(a: Vector3, b: Vector3, h: float = 14.0, thick: float = 3.0) -> void:
+	var d := b - a
+	d.y = 0.0
+	var c := (a + b) * 0.5 + Vector3.UP * h * 0.5
+	Builder.static_box(root, c, Vector3(thick, h, d.length()), mats["rock"], Vector3(0, atan2(d.x, d.z), 0))
+
+
+func _build_level2() -> void:
+	rng.seed = 2002
+	title = "BÖLÜM II"
+	subtitle = "Yeraltı Nehri"
+	music = "level2"
+	ambient = "cave"
+	kill_y = -1.4
+	env_cfg = _cave_env()
+	spawns = [
+		{"pos": Vector3(0, 0.2, 9), "yaw": 0.0},
+		{"pos": Vector3(2.5, 0.2, -97), "yaw": 0.0},
+		{"pos": Vector3(0, 0.2, -108), "yaw": 0.0},
+	]
+	var cave_floor: Material = mats["rock"]
+	# Tavan ve genel zehirli su
+	Builder.box(root, Vector3(90, 2, 190), mats["rock"], Vector3(0, 17, -70), Vector3.ZERO, false)
+	_poison_water(Vector3(0, -0.6, -70), 90, 190)
+
+	# ---------------- A: İniş Mağarası ----------------
+	_floor(Vector3(0, 0, 0), 24, 24, cave_floor)
+	_rock_wall(Vector3(-12, 0, 12), Vector3(12, 0, 12))
+	_rock_wall(Vector3(-12, 0, 12), Vector3(-12, 0, -12))
+	_rock_wall(Vector3(12, 0, 12), Vector3(12, 0, -12))
+	_rock_wall(Vector3(-12, 0, -12), Vector3(-3, 0, -12), 14.0)
+	_rock_wall(Vector3(3, 0, -12), Vector3(12, 0, -12), 14.0)
+	_stalactites(Vector3(0, 0, 0), 11.0, 14, 16.0)
+	_altar(Vector3(-5, 0, 9), 0)
+	_floor(Vector3(8, 2.5, -8), 4, 4, mats["stone"], 2.5)
+	Builder.static_box(root, Vector3(-9, 2.5, -6), Vector3(2, 5, 3), mats["rock"])
+	_chest("l2_c1", Vector3(-10.2, 0, -9.5), PI / 2.0, "gorgon", 150)
+	spawn_enemy("soldier", Vector3(-3, 0.1, -4), PI)
+	spawn_enemy("soldier", Vector3(3, 0.1, -5), PI)
+	spawn_enemy("archer", Vector3(8, 2.6, -8), PI)
+	_hint(Vector3(0, 1.5, 5), Vector3(20, 3, 8), "Okçular uzaktan ok atar ve yaklaşınca kaçar. Okları E ile bloklayabilirsin.")
+	for p in [Vector3(-8, 4, 4), Vector3(6, 5, -2), Vector3(0, 6, -9)]:
+		_wisp(p, true)
+
+	# ---------------- B: Nehir ve sal ----------------
+	_floor(Vector3(0, 0, -14), 6, 4, Builder.mat(Color(0.3, 0.2, 0.12), 0.9))
+	_rock_wall(Vector3(-7.5, 0, -12), Vector3(-7.5, 0, -64), 16.0)
+	_rock_wall(Vector3(7.5, 0, -12), Vector3(7.5, 0, -64), 16.0)
+	_stalactites(Vector3(0, 0, -38), 6.0, 20, 16.0)
+	_raft = LevelProps.Raft.new()
+	_raft.position = Vector3(0, -0.35, -18.5)
+	_raft.points = [Vector3(0, -0.35, -18.5), Vector3(2, -0.35, -30), Vector3(-2, -0.35, -42), Vector3(0, -0.35, -52), Vector3(0, -0.35, -61.5)]
+	_raft.on_point = _on_raft_point
+	root.add_child(_raft)
+	_hint(Vector3(0, 1.5, -15), Vector3(6, 3, 3), "Sala bin. Harpiyaları ağır saldırı (zincir) ile yere çek!")
+	for i in 5:
+		_wisp(Vector3(rng.randf_range(-5, 5), rng.randf_range(2, 6), -20.0 - i * 9.0), i % 2 == 0)
+
+	# ---------------- C: Bulmaca Salonu (3 kaldıraç → köprü) ----------------
+	_floor(Vector3(0, 0, -70), 30, 12, cave_floor)
+	_floor(Vector3(0, 0, -96), 30, 12, cave_floor)
+	_rock_wall(Vector3(-15, 0, -64), Vector3(-15, 0, -102), 16.0)
+	_rock_wall(Vector3(15, 0, -64), Vector3(15, 0, -102), 16.0)
+	_rock_wall(Vector3(-15, 0, -64), Vector3(-6, 0, -64), 16.0)
+	_rock_wall(Vector3(6, 0, -64), Vector3(15, 0, -64), 16.0)
+	_stalactites(Vector3(0, 0, -83), 13.0, 24, 16.0)
+	_bridge = LevelProps.LowerBridge.new()
+	_bridge.position = Vector3(0, 7.5, -83)
+	_bridge.low_y = -0.3
+	_bridge.high_y = 7.5
+	for id in ["l2_lever1", "l2_lever2", "l2_lever3"]:
+		if SaveManager.data["cleared"].has(id):
+			_bridge.level_n += 1
+	root.add_child(_bridge)
+	# Kaldıraç 1: Minotor'un koruduğu batı köşesi
+	_lever("l2_lever1", Vector3(-12.5, 0, -67))
+	spawn_enemy("minotaur", Vector3(-8, 0.1, -71), PI / 2.0)
+	# Kaldıraç 2: yüksek kaya çıkıntısı (basamaklar)
+	_floor(Vector3(9, 1.4, -67), 3, 3, mats["stone"], 1.4)
+	_floor(Vector3(12.5, 3.0, -72), 4, 4, mats["stone"], 3.0)
+	_lever("l2_lever2", Vector3(12.5, 3.0, -71))
+	_chest("l2_c2", Vector3(12.5, 3.0, -73.4), 0.0, "feather", 150)
+	# Kaldıraç 3: zehirli suyun üstündeki adacık
+	_platform(Vector3(-5.5, 0.5, -79), 2.5, 2.5)
+	_platform(Vector3(-9.5, 1.0, -82.5), 2.5, 2.5)
+	_platform(Vector3(-12.5, 1.0, -86.5), 4.0, 4.0)
+	_lever("l2_lever3", Vector3(-12.5, 1.0, -86.5))
+	_hint(Vector3(0, 1.5, -68), Vector3(26, 3, 6), "Köprüyü indirmek için salondaki 3 kaldıracı bul (F).")
+	for p2 in [Vector3(-10, 4, -70), Vector3(10, 6, -74), Vector3(0, 5, -84), Vector3(-11, 4, -88), Vector3(8, 4, -96)]:
+		_wisp(p2, true)
+
+	# ---------------- D: Karşı kıyı ----------------
+	Builder.static_box(root, Vector3(12, 2, -99.5), Vector3(4, 4, 1), mats["rock"])
+	_chest("l2_c3", Vector3(13, 0, -100.6), 0.0, "souls", 300)
+	spawn_enemy("archer", Vector3(-10, 0.1, -98), PI)
+	spawn_enemy("archer", Vector3(10, 0.1, -95), PI)
+	spawn_enemy("soldier", Vector3(-2, 0.1, -94), PI)
+	spawn_enemy("soldier", Vector3(3, 0.1, -95), PI)
+	_altar(Vector3(5, 0, -98.5), 1)
+	_rock_wall(Vector3(-15, 0, -102), Vector3(-5.5, 0, -102), 16.0)
+	_rock_wall(Vector3(5.5, 0, -102), Vector3(15, 0, -102), 16.0)
+
+	# ---------------- E: Kraliçenin Arenası ----------------
+	_floor(Vector3(0, 0, -108), 8, 12, cave_floor)
+	_rock_wall(Vector3(-5.5, 0, -102), Vector3(-5.5, 0, -114), 16.0)
+	_rock_wall(Vector3(5.5, 0, -102), Vector3(5.5, 0, -114), 16.0)
+	_altar(Vector3(2.5, 0, -110), 2)
+	var bc := Vector3(0, 0, -132)
+	arena_center = bc
+	Builder.static_cyl(root, Vector3(0, -2, -132), 18.5, 4.0, cave_floor, Vector3.ZERO, 40)
+	for i in 22:
+		if i == 0:
+			continue
+		var a := i * TAU / 22.0
+		Builder.static_box(root, bc + Vector3(sin(a) * 19.0, 7.0, cos(a) * 19.0), Vector3(6.0, 14.0, 2.0), mats["rock"], Vector3(0, a, 0))
+	for i in 6:
+		var a2 := i * TAU / 6.0 + PI / 6.0
+		var pp := bc + Vector3(sin(a2) * 11.0, 0, cos(a2) * 11.0)
+		Builder.static_cyl(root, pp + Vector3.UP * 0.8, 1.7, 1.6, mats["stone"], Vector3.ZERO, 12)
+		_wisp(pp + Vector3.UP * 5.0, i % 2 == 0)
+	_water_mesh = Builder.cyl(root, 18.4, 18.4, 0.1, Builder.additive(Color(0.25, 1.0, 0.4, 0.55)), bc, Vector3.ZERO, 40, false)
+	_water_mesh.visible = false
+	_stalactites(bc, 16.0, 20, 16.0)
+	_boss_gate = _gate(Vector3(0, 2.5, -113.6), Vector3(7.0, 5, 0.6))
+	boss = spawn_enemy("queen", bc + Vector3(0, 3.0, -6), PI) as Boss
+	_trigger(Vector3(0, 1.5, -117), Vector3(10, 3, 3), _on_boss_trigger, Callable(), true)
+	_add_ash(Color(0.25, 0.6, 0.4), false)
+
+
+func _lever(id: String, pos: Vector3) -> void:
+	var l := LevelProps.Lever.new()
+	l.lever_id = id
+	l.position = pos
+	l.on_pull = func(): _bridge.lower_one()
+	root.add_child(l)
+
+
+func _on_raft_point(idx: int) -> void:
+	if idx == 1 or idx == 3:
+		for i in 2:
+			var p := _raft.global_position + Vector3(rng.randf_range(-4, 4), 5.0, -10.0 - i * 3.0)
+			var e := spawn_enemy("harpy", p, 0.0)
+			e.alert_now()
+		Audio.play("screech", 0.0)
+
+
+# ======================================================================
+#  BÖLÜM 3: OLİMPOS KAPISI
+# ======================================================================
+func _sky_env() -> Dictionary:
+	return {
+		"sky_top": Color(0.3, 0.45, 0.8), "sky_horizon": Color(1.0, 0.85, 0.6), "ground": Color(0.9, 0.88, 0.85),
+		"fog": Color(0.95, 0.88, 0.75), "fog_density": 0.007, "sun_color": Color(1.0, 0.9, 0.72), "sun_energy": 1.6,
+		"sun_rot": Vector3(-40, -30, 0), "ambient": Color(0.8, 0.75, 0.68), "ambient_energy": 0.7,
+	}
+
+
+func _clouds(center: Vector3, radius: float, n: int, y: float) -> void:
+	var m := Builder.mat(Color(1.0, 0.97, 0.93), 1.0)
+	for i in n:
+		var a := rng.randf() * TAU
+		var r := rng.randf() * radius
+		var s := rng.randf_range(5.0, 12.0)
+		Builder.sphere(root, s, m, center + Vector3(cos(a) * r, y + rng.randf_range(-3, 3), sin(a) * r),
+			Vector3(1.6, 0.45, 1.2), 10, false)
+
+
+func _gold_column(pos: Vector3, h: float = 8.0) -> void:
+	var sb := Builder.static_cyl(root, pos + Vector3.UP * h * 0.5, 0.55, h, mats["white"], Vector3.ZERO, 14)
+	Builder.box(sb, Vector3(1.4, 0.4, 1.4), mats["gold"], Vector3(0, -h * 0.5 + 0.2, 0))
+	Builder.box(sb, Vector3(1.5, 0.45, 1.5), mats["gold"], Vector3(0, h * 0.5 + 0.2, 0))
+
+
+func _build_level3() -> void:
+	rng.seed = 3003
+	title = "BÖLÜM III"
+	subtitle = "Olimpos Kapısı"
+	music = "level3"
+	ambient = "wind"
+	kill_y = -14.0
+	env_cfg = _sky_env()
+	mats["white"] = Builder.surface_mat(Builder.noise_texture(Color(0.82, 0.8, 0.75), Color(0.98, 0.96, 0.92), 0.03, 31, 128, 6), 0.25, 0.4)
+	mats["gold"] = Builder.mat(Color(0.95, 0.72, 0.3), 0.3, 0.95)
+	var white: Material = mats["white"]
+	spawns = [
+		{"pos": Vector3(0, 0.2, 8), "yaw": 0.0},
+		{"pos": Vector3(3, 3.7, -65), "yaw": 0.0},
+		{"pos": Vector3(2, 3.7, -111), "yaw": 0.0},
+	]
+	_clouds(Vector3(0, 0, -70), 90.0, 40, -16.0)
+	_clouds(Vector3(0, 0, -70), 120.0, 14, 25.0)
+
+	# ---------------- A: Başlangıç terası ----------------
+	_floor(Vector3(0, 0, 0), 22, 22, white)
+	for p in [Vector3(-9, 0, 9), Vector3(9, 0, 9), Vector3(-9, 0, -9), Vector3(9, 0, -9)]:
+		_gold_column(p, 9.0)
+	Builder.static_box(root, Vector3(-9, 9.6, 0), Vector3(1.8, 0.8, 19.6), mats["gold"])
+	_altar(Vector3(-5, 0, 8), 0)
+	_floor(Vector3(14.5, 2.5, 0), 3, 3, white, 1.0)
+	_chest("l3_c1", Vector3(14.5, 2.5, -0.5), 0.0, "gorgon", 200)
+	spawn_enemy("guardian", Vector3(0, 0.1, -6), PI)
+	spawn_enemy("archer", Vector3(7, 0.1, -9), PI)
+	_hint(Vector3(0, 1.5, 6), Vector3(20, 3, 6), "Bronz Muhafız önden zırhlıdır: yuvarlanıp sırtındaki kızıl çekirdeğe vur!")
+
+	# ---------------- B: Hareketli platformlar ----------------
+	_moving(Vector3(0, -0.3, -14), Vector3(0, -0.3, -22), 5.0, 0.0)
+	_moving(Vector3(-4, 0.7, -26), Vector3(4, 0.7, -26), 4.0, 1.0)
+	_moving(Vector3(0, 0.2, -31), Vector3(0, 3.2, -31), 5.0, 2.0)
+	_hint(Vector3(0, 1.5, -10), Vector3(12, 3, 2), "Hareketli platformlar: zamanlamaya dikkat et.")
+
+	_floor(Vector3(0, 3.5, -37), 6, 8, white)
+	# ---------------- C: Avlu arenası ----------------
+	_floor(Vector3(0, 3.5, -55), 30, 28, white)
+	_wall(Vector3(-15, 3.5, -41), Vector3(-3, 3.5, -41), 4.0, 1.0, false)
+	_wall(Vector3(3, 3.5, -41), Vector3(15, 3.5, -41), 4.0, 1.0, false)
+	_wall(Vector3(-15, 3.5, -69), Vector3(-3, 3.5, -69), 4.0, 1.0, false)
+	_wall(Vector3(3, 3.5, -69), Vector3(15, 3.5, -69), 4.0, 1.0, false)
+	_wall(Vector3(15, 3.5, -41), Vector3(15, 3.5, -69), 4.0, 1.0, false)
+	_wall(Vector3(-15, 3.5, -41), Vector3(-15, 3.5, -58), 4.0, 1.0, false)
+	_wall(Vector3(-15, 3.5, -61), Vector3(-15, 3.5, -69), 4.0, 1.0, false)
+	_floor(Vector3(-18.5, 3.5, -59.5), 7, 4, white)
+	_chest("l3_c2", Vector3(-20, 3.5, -59.5), -PI / 2.0, "feather", 200)
+	for c in [Vector3(-9, 3.5, -47), Vector3(9, 3.5, -47), Vector3(-9, 3.5, -63), Vector3(9, 3.5, -63)]:
+		_gold_column(c, 7.0)
+	var g1 := _gate(Vector3(0, 6.0, -41), Vector3(6.4, 5, 0.6))
+	var g2 := _gate(Vector3(0, 6.0, -69), Vector3(6.4, 5, 0.6))
+	var arena := LevelObjects.Arena.new()
+	arena.arena_id = "l3_arena"
+	arena.gates = [g1, g2]
+	arena.music_after = "level3"
+	arena.waves = [
+		[["minotaur", Vector3(0, 3.6, -58), 0.0], ["soldier", Vector3(-6, 3.6, -55), 0.0], ["soldier", Vector3(6, 3.6, -55), 0.0]],
+		[["shadow", Vector3(-5, 3.8, -60), 0.0], ["shadow", Vector3(5, 3.8, -60), 0.0], ["archer", Vector3(-10, 3.6, -64), 0.0],
+			["archer", Vector3(10, 3.6, -64), 0.0], ["harpy", Vector3(0, 8.0, -62), 0.0]],
+	]
+	root.add_child(arena)
+	_trigger(Vector3(0, 5.0, -46), Vector3(24, 3, 5), arena.start, Callable(), true)
+	_hint(Vector3(0, 5.0, -43), Vector3(10, 3, 3), "Gölge Ruhları yalnızca Öfke Modu'nda (R) tam hasar alır.")
+	_altar(Vector3(6, 3.5, -66), 1)
+
+	# ---------------- D: Çöken köprü (kaçış) ----------------
+	_floor(Vector3(0, 3.5, -70), 6, 2, white)
+	_cbridge = LevelProps.CollapseBridge.new()
+	_cbridge.position = Vector3(0, 3.5, -71)
+	root.add_child(_cbridge)
+	var bridge_end := -71.0 - _cbridge.length()
+	_trigger(Vector3(0, 5.0, -73), Vector3(4, 3, 2.5), func(): _cbridge.start())
+	_trigger(Vector3(0, 5.0, bridge_end - 1.5), Vector3(8, 3, 2), func(): _cbridge.finish())
+
+	# ---------------- E: Kapı terası ----------------
+	var ez := bridge_end - 7.0
+	_floor(Vector3(0, 3.5, ez), 20, 14, white)
+	_altar(Vector3(5, 3.5, ez + 2.0), 2)
+	spawns[2] = {"pos": Vector3(2, 3.7, ez + 3.0), "yaw": 0.0}
+	_floor(Vector3(8.5, 3.5, ez + 5.5), 3, 3, white)
+	_chest("l3_c3", Vector3(-8, 3.5, ez + 4.5), PI / 2.0, "souls", 400)
+	# Olimpos Kapısı kemeri
+	var gz := ez - 7.0
+	_gold_column(Vector3(-5, 3.5, gz), 12.0)
+	_gold_column(Vector3(5, 3.5, gz), 12.0)
+	Builder.static_box(root, Vector3(0, 16.0, gz), Vector3(13, 1.4, 1.6), mats["gold"])
+	Builder.box(root, Vector3(4, 4, 0.3), Builder.emissive(Color(1.0, 0.85, 0.45), 3.0), Vector3(0, 18.5, gz), Vector3(0, 0, PI / 4.0), false)
+	_floor(Vector3(0, 3.5, gz - 2.0), 8, 4, white)
+
+	# ---------------- F: Tanrının Arenası (parçalanabilir) ----------------
+	var bc := Vector3(0, 3.5, gz - 24.0)
+	arena_center = bc
+	Builder.static_cyl(root, bc + Vector3.DOWN * 0.5, 13.0, 1.0, white, Vector3.ZERO, 40)
+	for i in 16:
+		var a := i * TAU / 16.0
+		var t := StaticBody3D.new()
+		t.position = bc + Vector3(sin(a) * 16.5, -0.5, cos(a) * 16.5)
+		t.rotation.y = a
+		root.add_child(t)
+		var cs := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = Vector3(6.8, 1.0, 7.2)
+		cs.shape = sh
+		t.add_child(cs)
+		Builder.box(t, Vector3(6.8, 1.0, 7.2), white)
+		Builder.box(t, Vector3(6.8, 0.12, 0.3), mats["gold"], Vector3(0, 0.5, -3.4), Vector3.ZERO, false)
+		if i != 0:
+			Builder.static_box(t, Vector3(0, 1.1, 3.3), Vector3(6.6, 1.2, 0.5), white)
+			if i % 2 == 1:
+				_gold_column_on(t, Vector3(0, 0.5, 2.6))
+		_tiles.append(t)
+		_tile_fall.append(0.0)
+	_boss_gate = _gate(Vector3(0, 6.0, gz - 3.5), Vector3(7.0, 5, 0.6))
+	boss = spawn_enemy("wargod", bc + Vector3(0, 0.1, -6), PI) as Boss
+	_trigger(Vector3(0, 5.0, gz - 7.0), Vector3(10, 3, 3), _on_boss_trigger, Callable(), true)
+	_add_wind()
+
+
+func _gold_column_on(parent: Node3D, pos: Vector3) -> void:
+	var h := 7.0
+	Builder.cyl(parent, 0.5, 0.55, h, mats["white"], pos + Vector3.UP * h * 0.5, Vector3.ZERO, 12)
+	Builder.box(parent, Vector3(1.3, 0.4, 1.3), mats["gold"], pos + Vector3.UP * (h + 0.2))
+
+
+func _moving(a: Vector3, b: Vector3, period: float, phase: float) -> void:
+	var mp := LevelProps.MovingPlatform.new()
+	mp.a = a
+	mp.b = b
+	mp.period = period
+	mp.phase = phase
+	mp.size = Vector3(3.5, 0.6, 3.5)
+	root.add_child(mp)
+
+
+func _add_wind() -> void:
+	_ash = CPUParticles3D.new()
+	_ash.amount = 160
+	_ash.lifetime = 2.5
+	_ash.preprocess = 2.5
+	_ash.local_coords = false
+	_ash.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_ash.emission_box_extents = Vector3(25, 8, 25)
+	_ash.direction = Vector3(1, 0, 0.2)
+	_ash.spread = 5.0
+	_ash.gravity = Vector3.ZERO
+	_ash.initial_velocity_min = 14.0
+	_ash.initial_velocity_max = 22.0
+	var q := QuadMesh.new()
+	q.size = Vector2(0.9, 0.025)
+	var m := StandardMaterial3D.new()
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1, 1, 1, 0.35)
+	q.material = m
+	_ash.mesh = q
+	root.add_child(_ash)

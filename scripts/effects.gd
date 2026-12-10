@@ -88,12 +88,25 @@ class Projectile extends Node3D:
 	var reflected := false
 	var life := 8.0
 	var color := Color(0.35, 0.3, 0.27)
-	var _mesh: MeshInstance3D
+	var shape := "rock"  # rock / arrow / soul / spear
+	var _mesh: Node3D
 	var _spin := Vector3.ZERO
 
 	func _ready() -> void:
-		_mesh = Builder.sphere(self, radius, Builder.mat(color, 0.95), Vector3.ZERO, Vector3(1.0, 0.82, 0.95), 8)
-		_spin = Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6))
+		match shape:
+			"arrow":
+				_mesh = Builder.pivot(self)
+				Builder.box(_mesh, Vector3(0.035, 0.035, 0.85), Builder.mat(Color(0.3, 0.2, 0.1)), Vector3.ZERO, Vector3.ZERO, false)
+				Builder.box(_mesh, Vector3(0.07, 0.07, 0.14), Builder.emissive(Color(1.0, 0.3, 0.05), 3.0), Vector3(0, 0, -0.45), Vector3.ZERO, false)
+			"spear":
+				_mesh = Builder.pivot(self)
+				Builder.cyl(_mesh, 0.05, 0.05, 2.6, Builder.mat(Color(0.85, 0.65, 0.25), 0.3, 0.9), Vector3.ZERO, Vector3(PI / 2.0, 0, 0), 6, false)
+				Builder.cone(_mesh, 0.14, 0.5, Builder.emissive(Color(1.0, 0.85, 0.4), 3.0), Vector3(0, 0, -1.5), Vector3(-PI / 2.0, 0, 0), 6)
+			"soul":
+				_mesh = Builder.sphere(self, radius, Builder.emissive(Color(0.3, 1.0, 0.5), 5.0, Color(0.3, 1.0, 0.5)), Vector3.ZERO, Vector3.ONE, 8, false)
+			_:
+				_mesh = Builder.sphere(self, radius, Builder.mat(color, 0.95), Vector3.ZERO, Vector3(1.0, 0.82, 0.95), 8)
+				_spin = Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6))
 
 	func _physics_process(delta: float) -> void:
 		var dt := delta * (Game.inst.enemy_time_mult() if not reflected else 1.0)
@@ -108,7 +121,13 @@ class Projectile extends Node3D:
 		var q := PhysicsRayQueryParameters3D.create(from, to + vel.normalized() * radius * 0.6, 1)
 		var hit := space.intersect_ray(q)
 		global_position = to
-		_mesh.rotation += _spin * dt
+		if shape == "rock":
+			_mesh.rotation += _spin * dt
+		elif vel.length() > 0.1 and absf(vel.normalized().y) < 0.99:
+			look_at(global_position + vel, Vector3.UP)
+		if shape == "soul":
+			Game.inst.fx.emit(global_position, Vector3(randf_range(-0.5, 0.5), randf_range(-0.5, 0.5), randf_range(-0.5, 0.5)),
+				0.35, 0.12, Color(3.0, 2.2, 0.5) if reflected else Color(0.5, 3.0, 0.9), 0.0, 1.0)
 		var p := Game.inst.player
 		if not reflected and p != null and not p.is_dead():
 			var pc := p.global_position + Vector3.UP * 0.9
@@ -141,6 +160,12 @@ class Projectile extends Node3D:
 
 	func _explode(ground: bool) -> void:
 		var g := Game.inst
+		if shape != "rock":
+			var c := Color(0.5, 3.0, 0.9) if shape == "soul" else Color(3.0, 1.5, 0.4)
+			g.fx.sparks(global_position, 12, c, 5.0)
+			Audio.play("hit", -8.0, 1.6)
+			queue_free()
+			return
 		g.fx.dust(global_position, 14, radius, Color(0.38, 0.33, 0.29), 4.0)
 		g.fx.burst(global_position, 10, Color(0.3, 0.27, 0.25), 6.0, 0.7, 0.14, 14.0)
 		Audio.play("boom_small", -4.0)
@@ -240,3 +265,52 @@ class Debris extends Node3D:
 			scale = Vector3.ONE * maxf(0.01, life * 2.0)
 		if life <= 0.0:
 			queue_free()
+
+
+class LightningStrike extends Node3D:
+	var warn := 1.0
+	var damage := 20.0
+	var radius := 2.4
+	var source: Node = null
+	var _t := 0.0
+	var _struck := false
+	var _marker: MeshInstance3D
+	var _bolt: Node3D
+
+	func _ready() -> void:
+		_marker = Builder.cyl(self, radius, radius, 0.04, Builder.additive(Color(0.6, 0.8, 1.0, 0.5)), Vector3(0, 0.06, 0), Vector3.ZERO, 20, false)
+		_marker.scale = Vector3(0.1, 1, 0.1)
+
+	func _physics_process(delta: float) -> void:
+		_t += delta * Game.inst.enemy_time_mult()
+		var k := minf(1.0, _t / warn)
+		_marker.scale = Vector3(k, 1, k)
+		if not _struck and _t >= warn:
+			_struck = true
+			_strike()
+		if _t > warn + 0.3:
+			queue_free()
+
+	func _strike() -> void:
+		var g := Game.inst
+		_bolt = Builder.pivot(self)
+		var m := Builder.emissive(Color(0.75, 0.85, 1.0), 9.0, Color(1, 1, 1))
+		var p := Vector3.ZERO
+		for i in 9:
+			var nxt := Vector3(randf_range(-1.2, 1.2), (i + 1) * 4.0, randf_range(-1.2, 1.2))
+			var mid := (p + nxt) * 0.5
+			var seg := Builder.box(_bolt, Vector3(0.16, 0.16, p.distance_to(nxt)), m, mid, Vector3.ZERO, false)
+			seg.look_at_from_position(global_position + mid, global_position + nxt, Vector3.RIGHT)
+			p = nxt
+		var li := OmniLight3D.new()
+		li.light_color = Color(0.7, 0.8, 1.0)
+		li.light_energy = 8.0
+		li.omni_range = 18.0
+		li.position = Vector3(0, 3, 0)
+		add_child(li)
+		g.fx.sparks(global_position + Vector3.UP * 0.2, 26, Color(2.0, 2.4, 3.0), 9.0)
+		g.fx.ring(global_position, radius * 0.6, 30, Color(1.5, 2.0, 3.0), 6.0)
+		Audio.play("thunder", -2.0, 1.2)
+		g.ui.flash_white(0.15)
+		g.cam.add_trauma(0.25)
+		g.combat.enemy_aoe(source, global_position, radius, damage, 8.0, 3.0, true)

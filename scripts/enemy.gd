@@ -29,6 +29,7 @@ var recover_time := 1.0
 var soul_value := 15
 var gravity := 24.0
 var super_armor := false
+var flying := false
 var is_boss := false
 var dead := false
 var active := true
@@ -169,7 +170,9 @@ func _physics_process(delta: float) -> void:
 	if dead:
 		_update_dead(dt, tm)
 		return
-	if not is_on_floor():
+	if flying:
+		pass
+	elif not is_on_floor():
 		velocity.y -= gravity * dt * (0.5 if juggled else 1.0)
 	elif juggled and velocity.y <= 0.0:
 		juggled = false

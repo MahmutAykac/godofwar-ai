@@ -50,6 +50,8 @@ func player_attack_tick(p: Player, atk: Dictionary, hit_set: Dictionary) -> void
 			continue
 		var y0 := pp.y - (1.4 if is_air else 0.5)
 		var y1 := pp.y + (3.4 if atk.has("launch") else 2.5)
+		if atk.has("chain"):
+			y1 = pp.y + 6.5  # zincir havadaki düşmanlara (harpiya) ulaşır
 		if ep.y > y1 or ep.y + float(e.height) < y0:
 			continue
 		if flat > float(e.radius) + 0.7:
@@ -63,6 +65,7 @@ func player_attack_tick(p: Player, atk: Dictionary, hit_set: Dictionary) -> void
 			"kb_dir": (to / flat) if flat > 0.01 else f,
 			"stun": float(atk["stun"]),
 			"heavy": atk.get("heavy", false),
+			"chain": atk.has("chain"),
 			"launch": float(atk.get("launch", 0.0)),
 			"float": float(atk.get("float", 0.0)),
 			"air": not p.is_on_floor(),

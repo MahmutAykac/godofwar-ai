@@ -536,6 +536,42 @@ func popup(text: String, world_pos: Vector3, color: Color = GOLD) -> void:
 	_popups.append({"label": l, "pos": world_pos, "t": 0.0})
 
 
+## Bitiş jeneriği: siyah zeminde yukarı kayan altın yazı (Enter ile geçilir)
+var _credits: Label
+var _credits_active := false
+var _credits_cb: Callable
+
+
+func show_credits(text: String, cb: Callable) -> void:
+	if _credits == null:
+		_credits = _label(cine_root, "", 30, GOLD)
+		_credits.anchor_left = 0.0
+		_credits.anchor_right = 1.0
+		_credits.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_credits.text = text
+	_credits.visible = true
+	_credits.position.y = get_viewport().get_visible_rect().size.y
+	cine_label.text = ""
+	cine_root.visible = true
+	_credits_active = true
+	_credits_cb = cb
+	InputManager.clear_buffer()
+
+
+func _update_credits(dt: float) -> void:
+	if not _credits_active:
+		return
+	_credits.position.y -= dt * 55.0
+	_credits.size.x = get_viewport().get_visible_rect().size.x
+	var done := _credits.position.y + _credits.get_minimum_size().y < 0.0
+	if done or InputManager.consume("confirm", 400):
+		_credits_active = false
+		_credits.visible = false
+		cine_root.visible = false
+		if _credits_cb.is_valid():
+			_credits_cb.call()
+
+
 func play_cinematic(pages: Array, cb: Callable) -> void:
 	_cine_pages = pages
 	_cine_idx = 0
@@ -558,6 +594,7 @@ func _process(_delta: float) -> void:
 	if g == null:
 		return
 	_update_cinematic(dt)
+	_update_credits(dt)
 
 	# Ekran efektleri
 	var p := g.player

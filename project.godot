@@ -1,5 +1,10 @@
 ; Engine configuration file.
-; Külden Doğan: Arkon'un Öfkesi — Godot 4 projesi
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
 
 config_version=5
 
@@ -24,11 +29,8 @@ window/stretch/aspect="expand"
 
 [physics]
 
-common/physics_ticks_per_second=60
 common/physics_interpolation=true
 
 [rendering]
 
 anti_aliasing/quality/screen_space_aa=1
-lights_and_shadows/directional_shadow/size=4096
-lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2

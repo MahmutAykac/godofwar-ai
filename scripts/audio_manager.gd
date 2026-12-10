@@ -319,6 +319,37 @@ func _generate_sfx() -> void:
 	_sfx["gate"] = _to_wav(gate)
 	_sfx["stun"] = _to_wav(_mix(_tone(0.5, 1500.0, 900.0, 0.2, 5.0, 3), _tone(0.5, 1200.0, 700.0, 0.15, 5.0, 3), int(0.12 * SR)))
 	_sfx["execute"] = _to_wav(_mix(_make_boom(1.0), _metal(0.6, 300.0, 0.4, 6.0)))
+	# --- 3. Aşama sesleri ---
+	var thunder := _make_boom(2.2)
+	for i in int(0.15 * SR):
+		thunder[i] += _rnd() * 0.9 * exp(-float(i) / SR * 18.0)
+	_sfx["thunder"] = _to_wav(thunder)
+	_sfx["screech"] = _to_wav(_mix(_lowpass(_tone(0.6, 1900.0, 900.0, 0.35, 4.0, 1), 0.35), _noise_sweep(0.5, 0.2, 0.6, 0.4)))
+	_sfx["wail"] = _to_wav(_make_wail(2.2))
+	_sfx["teleport"] = _to_wav(_mix(_noise_sweep(0.5, 0.3, 0.05, 0.7, 0.05), _tone(0.5, 300.0, 1400.0, 0.2, 4.0, 3)))
+	_sfx["bull_roar"] = _to_wav(_make_roar(1.3, 110.0))
+	_sfx["lever"] = _to_wav(_mix(_metal(0.4, 260.0, 0.4, 8.0), _make_ticks(0.5, 10, 900.0, 0.3)))
+	_sfx["splash"] = _to_wav(_noise_sweep(0.6, 0.15, 0.04, 1.0, 0.05))
+	_sfx["crumble"] = _to_wav(_mix(_make_boom(0.9), _make_ticks(0.9, 30, 500.0, 0.4)))
+	_sfx["god_laugh"] = _to_wav(_lowpass(_tone(1.4, 120.0, 90.0, 0.6, 1.5, 1), 0.12))
+
+
+## Ruh çığlığı: vibratolu, kayan sinüs + fısıltı gürültüsü
+func _make_wail(sec: float) -> PackedFloat32Array:
+	var b := _buf(sec)
+	var n := b.size()
+	var ph := 0.0
+	var lp := 0.0
+	var f0 := _rng.randf_range(400.0, 650.0)
+	for i in n:
+		var t := float(i) / SR
+		var k := float(i) / n
+		var f := f0 * (1.0 + 0.35 * sin(k * PI)) + sin(t * 30.0) * 18.0
+		ph += f / SR
+		lp += (_rnd() - lp) * 0.08
+		var env := sin(k * PI)
+		b[i] = (sin(ph * TAU) * 0.25 + lp * 0.5) * env * 0.6
+	return b
 
 
 # --- Müzik ---------------------------------------------------------------------
@@ -372,6 +403,18 @@ func _make_music(mname: String) -> AudioStreamWAV:
 			root = 49.0
 			intensity = 1.0
 			bars = 4
+		"level2":
+			bpm = 72.0
+			root = 46.25
+			intensity = 0.3
+		"level3":
+			bpm = 96.0
+			root = 61.7
+			intensity = 0.55
+		"final":
+			bpm = 150.0
+			root = 41.2
+			intensity = 1.0
 	var beat := 60.0 / bpm
 	var total := beat * 4.0 * bars
 	var b := _buf(total)
@@ -434,6 +477,13 @@ func _make_ambient(aname: String) -> AudioStreamWAV:
 		lp2 += (lp - lp2) * 0.05
 		var wind := lp2 * 4.0 * (0.6 + 0.4 * sin(TAU * t / sec * 2.0))
 		b[i] = wind
+	if aname == "cave":
+		# Uzaktan gelen ruh çığlıkları
+		for c in 3:
+			_mix(b, _make_wail(1.8), int(_rng.randf_range(0.2, sec - 2.0) * SR), 0.5)
+	if aname == "wind":
+		for i in n:
+			b[i] *= 1.8
 	if aname == "fire":
 		for c in 140:
 			var start := int(_rng.randf_range(0.0, sec - 0.05) * SR)

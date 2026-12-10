@@ -26,5 +26,5 @@ Gamepad (Xbox/PS) desteklenir.
 ## Durum
 - [x] 1. Aşama: karakter, kamera, kontroller, savaş, İskelet Asker, test arenası
 - [x] 2. Aşama: Bölüm 1 (Yanık Tapınak) + Dev Kiklop
-- [ ] 3. Aşama: Bölüm 2-3 ve kalan boss'lar
+- [x] 3. Aşama: Bölüm 2 (Yeraltı Nehri + Ölüler Kraliçesi), Bölüm 3 (Olimpos Kapısı + Savaş Tanrısı), Okçu, Harpiya, Minotor, Gölge Ruhu, Bronz Muhafız, final ve jenerik
 - [ ] 4. Aşama: yetenek ağacı, ayarlar, cila

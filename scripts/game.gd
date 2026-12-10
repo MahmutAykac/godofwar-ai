@@ -19,8 +19,29 @@ const L1_START := [
 const L1_END := [
 	"Kiklop'un tek gözü söndüğünde tapınak derin bir sessizliğe gömüldü.",
 	"Yerin altından gelen boğuk bir uğultu Arkon'u çağırıyordu: ölülerin nehri... Yeraltı Nehri.",
-	"AŞAMA 2 SONU\n\nBölüm II: Yeraltı Nehri — yakında.",
 ]
+const L2_START := [
+	"BÖLÜM II\nYERALTI NEHRİ",
+	"Yeşil bir ışık mağaranın derinliklerinden sızıyor. Nehrin her damlası, tanrılara kurban edilmiş bir ruhun gözyaşı.",
+	"Ölüler Kraliçesi, Olimpos'a giden yolun anahtarını taşıyor.",
+]
+const L2_END := [
+	"Kraliçenin çığlığı nehrin dibine gömüldü; ruhlar, yüzyıllar sonra ilk kez sustu.",
+	"Elinde kraliçenin taç parçası, Arkon bulutların ötesine, Olimpos Kapısı'na tırmandı.",
+]
+const L3_START := [
+	"BÖLÜM III\nOLİMPOS KAPISI",
+	"Bulutların üstünde altın ve mermer parlıyor. Şimşekler, Arkon'un adını haykırıyor.",
+	"Kapının ardında, ona zafer vaat eden tanrı bekliyor: Savaş Tanrısı.",
+]
+const FINAL_END := [
+	"Savaş Tanrısı dizlerinin üstüne çöktü. Olimpos'un altın tahtı boş kaldı.",
+	"Tanrılar Arkon'a tahtı sundu: ölümsüzlük, sonsuz zafer, sonsuz güç.",
+	"Arkon tahta bir kez baktı... ve arkasını döndü.",
+	"Yüzündeki son külleri avucuna aldı ve rüzgâra savurdu. Ailesinin külleri, nihayet özgürdü.",
+	"Sparta'nın en büyük savaşçısı artık kimsenin kulu değildi. Ne insanların... ne de tanrıların.",
+]
+const CREDITS := "KÜLDEN DOĞAN\nARKON'UN ÖFKESİ\n\n\n— SON —\n\n\n\nOyun Tasarımı ve Kod\nGodot Engine 4 + GDScript\n\nModeller\nTamamı primitive şekillerden kodla\n\nDokular\nProsedürel olarak üretildi\n\nSesler ve Müzik\nKodla sentezlendi\n\n\nBölümler\nYanık Tapınak · Yeraltı Nehri · Olimpos Kapısı\n\nBoss'lar\nDev Kiklop · Ölüler Kraliçesi · Savaş Tanrısı\n\n\n\nOynadığın için teşekkürler.\n\nKüller rüzgârla dağılır,\nama öfke hatırlanır."
 
 static var inst: Game
 
@@ -80,6 +101,8 @@ func _ready() -> void:
 	show_main_menu()
 	if "--smoke" in OS.get_cmdline_user_args():
 		add_child(load("res://tests/smoke.gd").new())
+	if "--smoke3" in OS.get_cmdline_user_args():
+		add_child(load("res://tests/smoke3.gd").new())
 
 
 # ======================================================================
@@ -215,11 +238,33 @@ func player_fell() -> void:
 	if player.hp <= 0.0:
 		player.die()
 		return
-	var pos: Vector3 = _safe[0] if _safe.size() > 0 else level.spawns[0]["pos"]
+	var pos := _pick_respawn()
+	var ov: Variant = level.respawn_override()
+	if ov != null:
+		pos = ov
+		_safe.clear()
 	player.global_position = pos + Vector3.UP * 0.3
 	player.velocity = Vector3.ZERO
 	player.reset_physics_interpolation()
 	ui.fade_in(2.0)
+
+
+## Altında hâlâ zemin olan en güvenli noktayı seç (çöken zeminler için)
+func _pick_respawn() -> Vector3:
+	for p in _safe:
+		if _has_ground(p):
+			return p
+	var c := level.arena_center
+	if player != null and Vector2(player.global_position.x - c.x, player.global_position.z - c.z).length() < 35.0 and _has_ground(c):
+		return c + Vector3(0, 0, 4)
+	var cp := 0 if current_level == "test" else clampi(int(SaveManager.data["checkpoint"]), 0, level.spawns.size() - 1)
+	return level.spawns[cp]["pos"]
+
+
+func _has_ground(p: Vector3) -> bool:
+	var space := world.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.5, p + Vector3.DOWN * 3.0, 1)
+	return not space.intersect_ray(q).is_empty()
 
 
 func _track_safe(dt: float) -> void:
@@ -227,7 +272,7 @@ func _track_safe(dt: float) -> void:
 	if _safe_t < 0.3 or player == null:
 		return
 	_safe_t = 0.0
-	if player.is_on_floor() and player.state == Player.S.MOVE:
+	if player.is_on_floor() and player.state == Player.S.MOVE and player.on_static_floor():
 		_safe.append(player.global_position)
 		if _safe.size() > 5:
 			_safe.pop_front()
@@ -258,8 +303,8 @@ func _process(_delta: float) -> void:
 					if combo_timer > 3.0:
 						reset_combo()
 				_track_safe(real_dt)
-				if player != null and player.global_position.y < level.kill_y:
-					player_fell()
+			if state != GS.DEAD and player != null and player.global_position.y < level.kill_y:
+				player_fell()
 		GS.PAUSED:
 			Engine.time_scale = 1.0
 			if InputManager.consume("pause"):
@@ -404,6 +449,8 @@ func on_execution_start(_e: Enemy) -> void:
 
 func on_execution_end() -> void:
 	cam.exec_mode = false
+	if cam.cinematic and state == GS.PLAYING:
+		cam.release_cinematic()
 
 
 # ======================================================================
@@ -421,7 +468,7 @@ func boss_intro(b: Boss) -> void:
 	cam.lock_target = null
 	cam.cinematic_to(cpos, head, 1.6)
 	b.play_intro()
-	Audio.play_music("boss")
+	Audio.play_music("final" if b is WarGod else "boss")
 	_after(0.9, func():
 		Audio.play("roar", 3.0)
 		cam.add_trauma(0.7))
@@ -485,8 +532,30 @@ func level_complete() -> void:
 			d["level"] = next_id
 			d["checkpoint"] = 0
 		SaveManager.save_game()
-	var pages: Array = L1_END if current_level == "1" else ["Zafer."]
-	play_cinematic(pages, func(): show_main_menu())
+	match current_level:
+		"1":
+			play_cinematic(L1_END + L2_START, func(): start_level("2", 0))
+		"2":
+			play_cinematic(L2_END + L3_START, func(): start_level("3", 0))
+		"3":
+			play_cinematic(FINAL_END, func():
+				state = GS.CINEMATIC
+				get_tree().paused = true
+				ui.show_credits(CREDITS, func():
+					get_tree().paused = false
+					show_main_menu()))
+		_:
+			play_cinematic(["Zafer."], func(): show_main_menu())
+
+
+## Final infazı: sinematik açı, ağır çekim, beyaz ekran
+func final_execution_start(b: Boss) -> void:
+	var side := b.fwd().cross(Vector3.UP)
+	var head := b.global_position + Vector3.UP * b.height * 0.7
+	cam.cinematic_to(head + side * 4.5 + b.fwd() * 3.0 + Vector3.UP * 1.0, head, 3.0)
+	slowmo(0.2, 2.4)
+	Audio.stop_music()
+	Audio.play("whoosh_big", 4.0, 0.5)
 
 
 # ======================================================================

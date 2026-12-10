@@ -407,6 +407,19 @@ func _decel(dt: float, rate: float = DECEL) -> void:
 	velocity.z = hv.z
 
 
+## Hareketli platform / sal üstünde değil mi? (güvenli yeniden doğma noktası kaydı için)
+func on_static_floor() -> bool:
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if c.get_normal().y > 0.6:
+			var col := c.get_collider()
+			if col is AnimatableBody3D:
+				return false
+			if col is StaticBody3D and (col as StaticBody3D).collision_layer == 0:
+				return false
+	return true
+
+
 func fwd() -> Vector3:
 	return Vector3(-sin(facing), 0.0, -cos(facing))
 
