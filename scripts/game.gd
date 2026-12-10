@@ -56,6 +56,7 @@ var ui: UIManager
 var fx: ParticleSystem
 var combat: CombatSystem
 var level: LevelManager
+var updater: Updater
 
 var difficulty := 1
 var souls := 0
@@ -98,6 +99,8 @@ func _ready() -> void:
 	world.add_child(cam)
 	ui = UIManager.new()
 	add_child(ui)
+	updater = Updater.new()
+	add_child(updater)
 	_last_ticks = Time.get_ticks_msec()
 	apply_settings()
 	show_main_menu()
@@ -127,6 +130,10 @@ func show_main_menu() -> void:
 	Audio.set_rage(false)
 	Audio.play_music("menu")
 	Audio.play_ambient("fire")
+	if updater.ready_to_install:
+		updater.try_install()
+	else:
+		updater.check()
 
 
 func start_new_game(diff: int) -> void:

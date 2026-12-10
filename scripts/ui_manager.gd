@@ -387,6 +387,7 @@ func _build_menus() -> void:
 	_button(vb, "Ayarlar", func(): show_settings(func(): _show_only(menu_root)))
 	_button(vb, "Çıkış", func(): get_tree().quit())
 	_label(vb, "WASD · Fare · Space · Sol/Sağ Tık · Q · E · R · F · Tab · Esc  ·  Gamepad desteklenir", 15, GOLD_DIM)
+	_label(vb, "Sürüm " + Updater.VERSION, 14, GOLD_DIM)
 
 	# Zorluk seçimi
 	var d := _menu_screen("ZORLUK", "Sparta seni izliyor")

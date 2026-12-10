@@ -4,7 +4,10 @@
 ; Çıktı: build\Kulden-Dogan-Setup.exe
 
 #define AppName "Külden Doğan: Arkon'un Öfkesi"
-#define AppVersion "1.0.0"
+; Sürüm, yayın betiğinden /DAppVersion=x.y.z ile verilebilir
+#ifndef AppVersion
+  #define AppVersion "1.1.0"
+#endif
 #define AppExe "KuldenDogan.exe"
 ; Kısayol ve klasör adlarında ":" kullanılamaz
 #define ShortName "Külden Doğan - Arkon'un Öfkesi"
@@ -29,6 +32,11 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
+; Otomatik güncelleme: açık oyunu kapatıp üzerine kurar
+CloseApplications=force
+RestartApplications=no
+UsePreviousAppDir=yes
+UsePreviousTasks=yes
 
 [Languages]
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
@@ -48,3 +56,5 @@ Name: "{autodesktop}\{#ShortName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopi
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; Sessiz kurulum (otomatik güncelleme) bitince oyunu yeniden aç
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: WizardSilent
