@@ -114,6 +114,12 @@ func set_rage(on: bool) -> void:
 	_music.volume_db = music_volume_db + (5.0 if on else 0.0)
 
 
+func set_music_volume(v: float) -> void:
+	music_volume_db = linear_to_db(maxf(v, 0.0001)) - 3.0
+	_music.volume_db = music_volume_db + (5.0 if _rage else 0.0)
+	_ambient.volume_db = music_volume_db - 4.0
+
+
 func set_master_volume(v: float) -> void:
 	master_volume = clampf(v, 0.0, 1.0)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(master_volume, 0.0001)))

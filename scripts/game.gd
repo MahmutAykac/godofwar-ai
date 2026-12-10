@@ -98,11 +98,14 @@ func _ready() -> void:
 	ui = UIManager.new()
 	add_child(ui)
 	_last_ticks = Time.get_ticks_msec()
+	apply_settings()
 	show_main_menu()
 	if "--smoke" in OS.get_cmdline_user_args():
 		add_child(load("res://tests/smoke.gd").new())
 	if "--smoke3" in OS.get_cmdline_user_args():
 		add_child(load("res://tests/smoke3.gd").new())
+	if "--smoke4" in OS.get_cmdline_user_args():
+		add_child(load("res://tests/smoke4.gd").new())
 
 
 # ======================================================================
@@ -206,6 +209,41 @@ func resume() -> void:
 	state = GS.PLAYING
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	InputManager.clear_buffer()
+
+
+## Sunakta yetenek ağacını aç (oyun duraklar)
+func open_skills() -> void:
+	if state != GS.PLAYING:
+		return
+	state = GS.PAUSED
+	Engine.time_scale = 1.0
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	ui.set_prompt("")
+	ui.show_skills()
+
+
+## Ayarları uygula: ses, fare, kamera, grafik kalitesi
+func apply_settings() -> void:
+	var s := SaveManager.settings
+	Audio.set_master_volume(float(s["master"]))
+	Audio.set_music_volume(float(s["music"]))
+	InputManager.sensitivity = 0.0024 * float(s["sens"])
+	InputManager.stick_sensitivity = 2.8 * float(s["sens"])
+	InputManager.invert_y = bool(s["invert"])
+	apply_quality(int(s["quality"]))
+
+
+## Grafik kalitesi: 0 düşük (gölge yok, az partikül, %67 çözünürlük), 1 orta, 2 yüksek
+func apply_quality(q: int) -> void:
+	q = clampi(q, 0, 2)
+	sun.shadow_enabled = q > 0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == 2 else DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 70.0 if q == 2 else 45.0
+	fx.quality = [0.4, 0.7, 1.0][q]
+	get_viewport().scaling_3d_scale = [0.67, 0.85, 1.0][q]
+	env.environment.glow_enabled = q > 0
+	RenderingServer.directional_shadow_atlas_set_size(4096 if q == 2 else 2048, true)
 
 
 func restart_checkpoint() -> void:
@@ -578,7 +616,7 @@ func apply_env(c: Dictionary) -> void:
 	e.ambient_light_energy = float(c.get("ambient_energy", 0.5))
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
 	e.tonemap_exposure = 1.0
-	e.glow_enabled = true
+	e.glow_enabled = int(SaveManager.settings.get("quality", 2)) > 0
 	e.glow_intensity = 0.9
 	e.glow_strength = 1.0
 	e.glow_bloom = 0.08

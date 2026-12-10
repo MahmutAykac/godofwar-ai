@@ -117,7 +117,7 @@ class Altar extends Node3D:
 		return true
 
 	func prompt() -> String:
-		return "F - Sunakta Dua Et (Can + Kayıt)"
+		return "F - Sunakta Dua Et (Can · Kayıt · Yetenekler)"
 
 	func interact(p: Node) -> void:
 		var g := Game.inst
@@ -135,6 +135,7 @@ class Altar extends Node3D:
 			g.ui.toast("Sunak kutsandı: can yenilendi, ilerleme kaydedildi.")
 		else:
 			g.ui.toast("Can yenilendi.")
+		g.open_skills()
 
 	func _process(dt: float) -> void:
 		_t += dt

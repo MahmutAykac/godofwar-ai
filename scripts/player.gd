@@ -34,6 +34,12 @@ const ATTACKS := {
 		"stun": 8.0, "hitstop": 0.055, "lunge": 3.2, "next": "light3", "pose": "slash_l", "hand": "l"},
 	"light3": {"dur": 0.66, "active": [0.25, 0.35], "dmg": 17.0, "range": 3.0, "arc": 150.0, "kb": 8.0,
 		"stun": 14.0, "hitstop": 0.075, "lunge": 4.5, "next": "", "pose": "overhead", "hand": "b"},
+	"light4": {"dur": 0.75, "active": [0.22, 0.42], "dmg": 24.0, "range": 3.4, "arc": 360.0, "kb": 10.0,
+		"stun": 18.0, "hitstop": 0.09, "lunge": 3.0, "next": "", "pose": "chain_sweep", "hand": "b",
+		"heavy": true, "spin": 1.0},
+	"whirl": {"dur": 1.1, "active": [0.2, 0.9], "dmg": 9.0, "range": 4.0, "arc": 360.0, "kb": 5.0,
+		"stun": 7.0, "hitstop": 0.04, "lunge": 0.0, "next": "", "pose": "chain_sweep", "hand": "b",
+		"heavy": true, "spin": 3.0, "multi": 0.18, "chain_both": 2.6},
 	"heavy": {"dur": 0.92, "active": [0.36, 0.56], "dmg": 22.0, "range": 6.8, "arc": 170.0, "kb": 10.0,
 		"stun": 20.0, "hitstop": 0.1, "lunge": 1.0, "next": "", "pose": "chain_sweep", "hand": "r",
 		"heavy": true, "chain": 5.8},
@@ -63,6 +69,8 @@ var rage_active := false
 var rage_timer := 0.0
 var damage_mult := 1.0
 var rage_gain_mult := 1.0
+var rage_duration := 8.0
+var chain_bonus := 0.0
 var block_mult := 1.0
 
 # Hareket durumu
@@ -131,8 +139,7 @@ func _ready() -> void:
 	cs.position.y = 0.9
 	add_child(cs)
 	add_to_group("player")
-	max_hp = float(SaveManager.data.get("max_hp", 100.0))
-	max_rage = float(SaveManager.data.get("max_rage", 100.0))
+	apply_skills()
 	hp = max_hp
 	_build_model()
 	_build_poses()
@@ -563,8 +570,38 @@ func _aim_assist() -> void:
 		facing = atan2(-dir.x, -dir.z)
 
 
-func reach_bonus(_atk: Dictionary) -> float:
-	return 0.0
+## Yetenek ağacı etkileri:
+##  Kılıç Ustalığı  : her seviye +%10 hasar; 3. seviyede 4. kombo vuruşu
+##  Zincir Sanatı   : her seviye ağır saldırı menzili +0.7 m; 2. seviyede Alev Girdabı (E + Sağ Tık)
+##  Savaşçı Bedeni  : her seviye +15 maksimum can ve daha dayanıklı blok
+##  Tanrı Öfkesi    : her seviye Öfke Modu +1.5 sn ve %15 daha hızlı öfke dolumu
+func apply_skills() -> void:
+	var sw := SaveManager.skill("sword")
+	var ch := SaveManager.skill("chain")
+	var bd := SaveManager.skill("body")
+	var rg := SaveManager.skill("rage")
+	var old_max := max_hp
+	max_hp = float(SaveManager.data.get("max_hp", 100.0)) + bd * 15.0
+	max_rage = float(SaveManager.data.get("max_rage", 100.0))
+	if old_max > 0.0 and hp > 0.0:
+		hp = minf(max_hp, hp + (max_hp - old_max))
+	damage_mult = 1.0 + sw * 0.1
+	block_mult = 1.0 + bd * 0.35
+	rage_duration = 8.0 + rg * 1.5
+	rage_gain_mult = 1.0 + rg * 0.15
+	chain_bonus = ch * 0.7
+
+
+func has_fourth_combo() -> bool:
+	return SaveManager.skill("sword") >= 3
+
+
+func has_whirl() -> bool:
+	return SaveManager.skill("chain") >= 2
+
+
+func reach_bonus(atk: Dictionary) -> float:
+	return chain_bonus if atk.has("chain") else 0.0
 
 
 func _update_attack(dt: float) -> void:
@@ -592,6 +629,21 @@ func _update_attack(dt: float) -> void:
 		var s0 := a0 - 0.1
 		var u := clampf((attack_t - s0) / (a1 - s0 + 0.18), 0.0, 1.0)
 		_set_chain("r", chain_len * sin(u * PI))
+	var both: float = attack.get("chain_both", 0.0)
+	if both > 0.0:
+		var u2 := clampf(attack_t / dur, 0.0, 1.0)
+		var e2 := both * minf(1.0, sin(u2 * PI) * 2.0)
+		_set_chain("r", e2)
+		_set_chain("l", e2)
+		if Engine.get_physics_frames() % 3 == 0:
+			for sd in ["r", "l"]:
+				Game.inst.fx.embers((blades[sd]["tip"] as Node3D).global_position, 2, 0.2)
+	# Çoklu vuruş (Alev Girdabı): isabet listesi aralıklarla temizlenir
+	var multi: float = attack.get("multi", 0.0)
+	if multi > 0.0 and fmod(attack_t, multi) < dt:
+		hit_set.clear()
+		if attack_t > a0:
+			Audio.play("swing", -8.0, 1.3)
 
 	if not swing_played and attack_t >= a0 - 0.05:
 		swing_played = true
@@ -604,6 +656,8 @@ func _update_attack(dt: float) -> void:
 	# Kombo tamponu
 	if attack_t > 0.08 and queued == "":
 		var nxt: String = attack["next"]
+		if attack_name == "light3" and has_fourth_combo():
+			nxt = "light4"
 		if nxt != "" and InputManager.consume("attack_light"):
 			queued = nxt
 		elif InputManager.consume("attack_heavy"):
@@ -728,6 +782,12 @@ func _update_block(dt: float) -> void:
 	if roll_cd <= 0.0 and InputManager.consume("roll"):
 		_start_roll(_cam_dir())
 		return
+	# Alev Girdabı: blok tutarken ağır saldırı (Zincir Sanatı 2. seviye)
+	if has_whirl() and InputManager.consume("attack_heavy"):
+		_start_attack("whirl")
+		Audio.play("chain", -2.0)
+		Game.inst.fx.ring(global_position, 1.0, 30, Color(3.0, 0.7, 0.1), 6.0)
+		return
 	_common_actions()
 
 
@@ -841,7 +901,7 @@ func try_rage() -> void:
 	if rage_active or rage < max_rage - 0.01:
 		return
 	rage_active = true
-	rage_timer = RAGE_DURATION
+	rage_timer = rage_duration
 	Audio.play("rage")
 	Game.inst.fx.sparks(global_position + Vector3.UP, 40, Color(3.0, 0.3, 0.05), 12.0)
 	Game.inst.fx.ring(global_position, 0.8, 40, Color(3.0, 0.3, 0.05), 8.0)
@@ -854,7 +914,7 @@ func _update_rage(dt: float) -> void:
 	if not rage_active:
 		return
 	rage_timer -= dt
-	rage = max_rage * maxf(0.0, rage_timer) / RAGE_DURATION
+	rage = max_rage * maxf(0.0, rage_timer) / rage_duration
 	if _rng.randf() < 0.5:
 		Game.inst.fx.embers(global_position + Vector3.UP * _rng.randf_range(0.3, 1.8), 1, 0.4)
 	if rage_timer <= 0.0:
@@ -977,6 +1037,12 @@ func _post_move(dt: float, pre_vy: float) -> void:
 # ======================================================================
 func _animate(dt: float) -> void:
 	model.rotation.y = facing
+	# Dönen saldırılar (4. kombo, Alev Girdabı): model kendi etrafında döner
+	if state == S.ATTACK and attack.has("spin"):
+		var a0: float = attack["active"][0]
+		var a1: float = attack["active"][1]
+		var u := clampf((attack_t - a0) / (a1 - a0), 0.0, 1.0)
+		model.rotation.y = facing - TAU * float(attack["spin"]) * u
 	var target: Dictionary
 	var follow := 14.0
 	var body_y := 0.98

@@ -381,7 +381,7 @@ func _build_menus() -> void:
 	_button(vb, "Yeni Oyun", func(): _show_only(diff_root))
 	continue_btn = _button(vb, "Devam Et", func(): Game.inst.continue_game())
 	_button(vb, "Test Arenası", func(): Game.inst.start_test_arena())
-	_button(vb, "Ayarlar", func(): toast("Ayarlar menüsü 4. Aşamada eklenecek."))
+	_button(vb, "Ayarlar", func(): show_settings(func(): _show_only(menu_root)))
 	_button(vb, "Çıkış", func(): get_tree().quit())
 	_label(vb, "WASD · Fare · Space · Sol/Sağ Tık · Q · E · R · F · Tab · Esc  ·  Gamepad desteklenir", 15, GOLD_DIM)
 
@@ -399,6 +399,7 @@ func _build_menus() -> void:
 	pause_root = p["screen"]
 	var pvb: VBoxContainer = p["box"]
 	_button(pvb, "Devam Et", func(): Game.inst.resume())
+	_button(pvb, "Ayarlar", func(): show_settings(func(): _show_only(pause_root)))
 	_button(pvb, "Son Sunaktan Başla", func(): Game.inst.restart_checkpoint())
 	_button(pvb, "Ana Menü", func(): Game.inst.show_main_menu())
 
@@ -409,9 +410,158 @@ func _build_menus() -> void:
 	_button(devb, "Tekrar Dene", func(): Game.inst.restart_checkpoint())
 	_button(devb, "Ana Menü", func(): Game.inst.show_main_menu())
 
+	_build_skills()
+	_build_settings()
+
+
+# --- Yetenek ağacı ---------------------------------------------------------------
+const SKILLS := [
+	["sword", "Kılıç Ustalığı", 5, "Her seviye +%10 hasar. 3. seviye: 4. kombo vuruşu (dönen kılıç darbesi)."],
+	["chain", "Zincir Sanatı", 3, "Her seviye ağır saldırı menzili +0.7 m. 2. seviye: Alev Girdabı (E basılıyken Sağ Tık)."],
+	["body", "Savaşçı Bedeni", 3, "Her seviye +15 maksimum can ve daha dayanıklı blok."],
+	["rage", "Tanrı Öfkesi", 3, "Her seviye Öfke Modu +1.5 sn ve %15 daha hızlı öfke dolumu."],
+]
+var skills_root: Control
+var _skill_rows: Dictionary = {}
+var _skill_souls: Label
+var settings_root: Control
+var _settings_back: Callable
+
+
+func skill_cost(lvl: int) -> int:
+	return 200 * (lvl + 1)
+
+
+func _build_skills() -> void:
+	var s := _menu_screen("YETENEKLER", "Ruh kürelerini güce dönüştür", Color(0, 0, 0, 0.6))
+	skills_root = s["screen"]
+	var vb: VBoxContainer = s["box"]
+	_skill_souls = _label(vb, "", 26, GOLD)
+	for sk in SKILLS:
+		var key: String = sk[0]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 18)
+		vb.add_child(row)
+		var info := VBoxContainer.new()
+		info.custom_minimum_size = Vector2(560, 0)
+		row.add_child(info)
+		var name_l := _label(info, "", 26, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
+		var desc := _label(info, str(sk[3]), 16, Color(0.85, 0.8, 0.7), HORIZONTAL_ALIGNMENT_LEFT)
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.custom_minimum_size = Vector2(560, 0)
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(240, 52)
+		btn.pressed.connect(func(): _buy_skill(key))
+		row.add_child(btn)
+		_skill_rows[key] = {"name": name_l, "btn": btn, "max": int(sk[2]), "title": str(sk[1])}
+	_button(vb, "Kapat", func(): Game.inst.resume())
+
+
+func show_skills() -> void:
+	_refresh_skills()
+	_show_only(skills_root)
+
+
+func _refresh_skills() -> void:
+	var souls := Game.inst.souls
+	_skill_souls.text = "◆ %d ruh küresi" % souls
+	for key in _skill_rows:
+		var r: Dictionary = _skill_rows[key]
+		var lvl := SaveManager.skill(key)
+		var mx: int = r["max"]
+		var dots := ""
+		for i in mx:
+			dots += "◆" if i < lvl else "◇"
+		(r["name"] as Label).text = "%s   %s" % [r["title"], dots]
+		var btn: Button = r["btn"]
+		if lvl >= mx:
+			btn.text = "Tamamlandı"
+			btn.disabled = true
+		else:
+			var c := skill_cost(lvl)
+			btn.text = "Yükselt (%d ◆)" % c
+			btn.disabled = souls < c
+
+
+func _buy_skill(key: String) -> void:
+	var lvl := SaveManager.skill(key)
+	var c := skill_cost(lvl)
+	if Game.inst.souls < c:
+		return
+	Game.inst.souls -= c
+	SaveManager.set_skill(key, lvl + 1)
+	SaveManager.data["souls"] = Game.inst.souls
+	if Game.inst.current_level != "test":
+		SaveManager.save_game()
+	if Game.inst.player != null:
+		Game.inst.player.apply_skills()
+	Audio.play("altar", -4.0, 1.2)
+	_refresh_skills()
+	toast("%s yükseltildi!" % _skill_rows[key]["title"], 2.0)
+
+
+# --- Ayarlar ------------------------------------------------------------------------
+func _slider(parent: Node, title: String, minv: float, maxv: float, val: float, cb: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	parent.add_child(row)
+	var l := _label(row, title, 22, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
+	l.custom_minimum_size = Vector2(260, 40)
+	var s := HSlider.new()
+	s.min_value = minv
+	s.max_value = maxv
+	s.step = 0.05
+	s.value = val
+	s.custom_minimum_size = Vector2(320, 40)
+	s.value_changed.connect(cb)
+	row.add_child(s)
+
+
+func _build_settings() -> void:
+	var s := _menu_screen("AYARLAR", "", Color(0, 0, 0, 0.6))
+	settings_root = s["screen"]
+	var vb: VBoxContainer = s["box"]
+	var st := SaveManager.settings
+	_slider(vb, "Ana Ses", 0.0, 1.0, float(st["master"]), func(v: float): _set_setting("master", v))
+	_slider(vb, "Müzik", 0.0, 1.0, float(st["music"]), func(v: float): _set_setting("music", v))
+	_slider(vb, "Fare Hassasiyeti", 0.2, 3.0, float(st["sens"]), func(v: float): _set_setting("sens", v))
+	var inv := CheckButton.new()
+	inv.text = "Kamerayı Ters Çevir (Y ekseni)"
+	inv.button_pressed = bool(st["invert"])
+	inv.add_theme_color_override("font_color", GOLD)
+	inv.add_theme_font_size_override("font_size", 22)
+	inv.toggled.connect(func(on: bool): _set_setting("invert", on))
+	vb.add_child(inv)
+	var row := HBoxContainer.new()
+	vb.add_child(row)
+	var ql := _label(row, "Grafik Kalitesi", 22, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
+	ql.custom_minimum_size = Vector2(260, 40)
+	var opt := OptionButton.new()
+	for n in ["Düşük", "Orta", "Yüksek"]:
+		opt.add_item(n)
+	opt.select(int(st["quality"]))
+	opt.custom_minimum_size = Vector2(320, 44)
+	opt.item_selected.connect(func(i: int): _set_setting("quality", i))
+	row.add_child(opt)
+	_label(vb, "Düşük: gölge yok, az partikül, düşük çözünürlük  ·  Yüksek: tam kalite", 15, GOLD_DIM)
+	_button(vb, "Geri", func():
+		SaveManager.save_settings()
+		if _settings_back.is_valid():
+			_settings_back.call())
+
+
+func _set_setting(key: String, v: Variant) -> void:
+	SaveManager.settings[key] = v
+	Game.inst.apply_settings()
+
+
+func show_settings(back: Callable) -> void:
+	_settings_back = back
+	_show_only(settings_root)
+
 
 func _show_only(c: Control) -> void:
-	for s in [menu_root, diff_root, pause_root, death_root]:
+	for s in [menu_root, diff_root, pause_root, death_root, skills_root, settings_root]:
 		s.visible = s == c
 	if c != null:
 		var b := _first_button(c)
